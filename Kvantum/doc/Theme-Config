@@ -586,6 +586,16 @@ menu_inner_outline_width          Real                The widths of the two menu
                                                       the menu, whatever its shape is, and they
                                                       aren't affected by "reduce_menu_opacity".
 
+                                                      They are drawn around the menu and not
+                                                      inside it -- their radii being concentric
+                                                      with its corners -- so that they are never
+                                                      covered by what the menu contains. A menu
+                                                      item that is spread across the whole width
+                                                      touches the inner outline exactly. They are
+                                                      also a part of the shape that casts the
+                                                      shadow, so they take a bit of the space
+                                                      that "menu_shadow_depth" reserves.
+
                                                       NOTE: They aren't drawn if the shadow comes
                                                       from the SVG elements "menu-shadow-*", i.e.
                                                       they need either a positive value for

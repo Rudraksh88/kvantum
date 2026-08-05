@@ -255,14 +255,19 @@ class Style : public QCommonStyle {
     /* Make the 9 tiles of the menu outlines, which are the bands between the
        menu silhouette and its eroded copies. Also cached. */
     QPixmap menuOutlineTiles(const frame_spec &fspec, const interior_spec &ispec,
-                             qreal pixelRatio,
+                             qreal pixelRatio, bool outward,
                              int *cornerSize = nullptr, int *padding = nullptr) const;
     /* Make a cached pixmap of the menu panel, with device pixels, so that its
        frame has no seams when the scale factor is fractional. */
     QPixmap menuPanelPixmap(const frame_spec &fspec, const interior_spec &ispec,
-                            const QSize &size, qreal pixelRatio) const;
-    /* Draw the menu outlines around (and inside) the given menu rectangle. */
+                            const QSize &dev, qreal pixelRatio) const;
+    /* Draw the menu outlines inside the given menu rectangle (in logical
+       pixels), for menus that have no room around them. */
     void drawMenuOutline(QPainter *painter, const QRect &bounds) const;
+    /* Draw them around the given menu background (in device pixels), the inner
+       one being drawn over its outermost ring. */
+    void drawMenuOutline(QPainter *painter, const QRect &devBounds,
+                         qreal pixelRatio, bool outward) const;
     /* Draw a menu (or combo popup) panel with a rendered shadow around it.
        The shadow occupies the margin that "realMenuShadow_" reserves. */
     void drawShadowedMenuPanel(QPainter *painter, const QRect &bounds) const;

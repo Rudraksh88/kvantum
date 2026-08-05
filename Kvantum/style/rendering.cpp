@@ -127,9 +127,10 @@ static bool solidifyAlpha(QImage &img)
   return true;
 }
 
-/* Shrinks the silhouette of an alpha mask by "w" pixels, with a separable
-   minimum filter. Since "w" is small, a naive window is used. */
-static void erodeAlpha(QImage &img, int w)
+/* Shrinks ("dilate" being false) or grows the silhouette of an alpha mask by
+   "w" pixels, with a minimum or maximum filter over a disc. Since "w" is small
+   and the tiles are tiny, a naive window is used. */
+static void morphAlpha(QImage &img, int w, bool dilate)
 {
   const int wd = img.width();
   const int h = img.height();
@@ -145,24 +146,39 @@ static void erodeAlpha(QImage &img, int w)
       dst[x] = static_cast<quint8>(qAlpha(line[x]));
   }
 
-  auto minPass = [](const quint8 *src, quint8 *dst,
-                    int len, int count, int r, int step, int lineStep)
+  /* NOTE: The window is a disc and not a square, although a square one could be
+           separated into two cheap passes. Only a disc turns a rounded corner
+           into a concentric one, whose radius differs by exactly "w". With a
+           square, the corner would be moved by up to w*sqrt(2) diagonally and
+           the outlines made from it wouldn't be concentric. */
+  QList<QPoint> disc;
+  for (int dy = -w; dy <= w; ++dy)
   {
-    for (int i = 0; i < count; ++i)
+    for (int dx = -w; dx <= w; ++dx)
     {
-      const quint8 *s = src + i*lineStep;
-      quint8 *t = dst + i*lineStep;
-      for (int j = 0; j < len; ++j)
-      {
-        int m = 255;
-        for (int k = j - r; k <= j + r; ++k)
-          m = qMin(m, static_cast<int>(s[qBound(0, k, len-1)*step]));
-        t[j*step] = static_cast<quint8>(m);
-      }
+      if (dx*dx + dy*dy <= w*w)
+        disc.append(QPoint(dx, dy));
     }
-  };
-  minPass(a.data(), b.data(), wd, h, w, 1, wd); // horizontally
-  minPass(b.data(), a.data(), h, wd, w, wd, 1); // vertically
+  }
+
+  for (int y = 0; y < h; ++y)
+  {
+    for (int x = 0; x < wd; ++x)
+    {
+      int m = dilate ? 0 : 255;
+      for (const QPoint &d : std::as_const(disc))
+      {
+        const int v = a[static_cast<size_t>(qBound(0, y + d.y(), h-1))
+                        *static_cast<size_t>(wd)
+                        + static_cast<size_t>(qBound(0, x + d.x(), wd-1))];
+        m = dilate ? qMax(m, v) : qMin(m, v);
+        if (m == (dilate ? 255 : 0)) break;
+      }
+      b[static_cast<size_t>(y)*static_cast<size_t>(wd) + static_cast<size_t>(x)]
+        = static_cast<quint8>(m);
+    }
+  }
+  a.swap(b);
 
   for (int y = 0; y < h; ++y)
   {
@@ -171,6 +187,16 @@ static void erodeAlpha(QImage &img, int w)
     for (int x = 0; x < wd; ++x)
       line[x] = qRgba(0, 0, 0, src[x]); // a valid premultiplied pixel
   }
+}
+
+/* The widths of the two menu outlines, in whole device pixels. An outline is
+   never thinner than one device pixel. */
+static void outlineWidths(qreal w1, qreal w2, qreal pixelRatio, int &e1, int &e2)
+{
+  w1 = qBound(static_cast<qreal>(0), w1, static_cast<qreal>(8));
+  w2 = qBound(static_cast<qreal>(0), w2, static_cast<qreal>(8));
+  e1 = w1 > static_cast<qreal>(0) ? qMax(1, qRound(w1*pixelRatio)) : 0;
+  e2 = w2 > static_cast<qreal>(0) ? qMax(1, qRound(w2*pixelRatio)) : 0;
 }
 
 /* Subtracts the alpha of "inner" from that of "img", so that what remains is
@@ -419,14 +445,22 @@ QPixmap Style::menuShadowTiles(const frame_spec &fspec, const interior_spec &isp
   const int f = qMax(qMax(fspec.left,fspec.right), qMax(fspec.top,fspec.bottom));
   const int fDev = qRound(static_cast<qreal>(f)*pixelRatio);
   const int depthDev = qRound(static_cast<qreal>(depth)*pixelRatio);
-  const int radiusDev = qMax(1, qRound(static_cast<qreal>(radius)*pixelRatio));
+  int radiusDev = qMax(1, qRound(static_cast<qreal>(radius)*pixelRatio));
   const int xOffDev = qRound(static_cast<qreal>(xOff)*pixelRatio);
   const int yOffDev = qRound(static_cast<qreal>(yOff)*pixelRatio);
   const int midDev = qMax(2, qRound(static_cast<qreal>(SHADOW_MID)*pixelRatio));
   /* The corners of the frame affect the shadow up to "radius" pixels away from
      them. So, the tiles are cut beyond that; otherwise, the stretched middle
      tiles wouldn't match the corner ones. */
-  const int c = fDev + radiusDev;
+  /* the outlines are drawn around the menu, so they cast the shadow too */
+  int e1 = 0, e2 = 0;
+  outlineWidths(tspec_.menu_outline_width, tspec_.menu_inner_outline_width,
+                pixelRatio, e1, e2);
+  const int dilation = e1 + e2;
+  if (dilation > 0) // keep the shadow inside the space reserved for it
+    radiusDev = qMax(1, qMin(radiusDev, depthDev - dilation));
+
+  const int c = fDev + radiusDev + dilation;
   const int side = c + depthDev; // the corner tiles are this wide
   const int len = 2*side + midDev;
   if (cornerSize) *cornerSize = side;
@@ -437,7 +471,7 @@ QPixmap Style::menuShadowTiles(const frame_spec &fspec, const interior_spec &isp
   const QString key = QString("kv_menu_shadow-%1-%2-%3-%4-%5-%6-%7-%8-%9-%10")
                       .arg(reinterpret_cast<quintptr>(this))
                       .arg(fspec.element).arg(ispec.element)
-                      .arg(fDev).arg(depthDev).arg(radiusDev)
+                      .arg(fDev).arg(depthDev).arg(radiusDev).arg(dilation)
                       .arg(xOffDev).arg(yOffDev)
                       .arg(col.rgba()).arg(pixelRatio);
   QPixmap pixmap;
@@ -446,8 +480,10 @@ QPixmap Style::menuShadowTiles(const frame_spec &fspec, const interior_spec &isp
 
   /* the shape whose shadow is to be cast */
   const QRect body(depthDev, depthDev, 2*c + midDev, 2*c + midDev);
-  const QImage shape = menuShapeMask(fspec, ispec, len, body, pixelRatio);
+  QImage shape = menuShapeMask(fspec, ispec, len, body, pixelRatio);
   if (shape.isNull()) return QPixmap();
+  if (dilation > 0)
+    morphAlpha(shape, dilation, true); // the outlines are a part of the menu
   const int size = shape.width();
 
   QImage img(size, size, QImage::Format_ARGB32_Premultiplied);
@@ -477,7 +513,8 @@ QPixmap Style::menuShadowTiles(const frame_spec &fspec, const interior_spec &isp
 }
 
 QPixmap Style::menuOutlineTiles(const frame_spec &fspec, const interior_spec &ispec,
-                                qreal pixelRatio, int *cornerSize, int *padding) const
+                                qreal pixelRatio, bool outward,
+                                int *cornerSize, int *padding) const
 {
   const qreal w1 = qBound(static_cast<qreal>(0), tspec_.menu_outline_width, static_cast<qreal>(8));
   const qreal w2 = qBound(static_cast<qreal>(0), tspec_.menu_inner_outline_width, static_cast<qreal>(8));
@@ -492,10 +529,8 @@ QPixmap Style::menuOutlineTiles(const frame_spec &fspec, const interior_spec &is
      thinner than one of them -- and the opacity is reduced by as much as the
      rounding widened the outline. That way, a fractional width gives a real
      hairline whenever the scale factor allows it. */
-  const int e1 = w1 > static_cast<qreal>(0)
-                   ? qMax(1, qRound(w1*pixelRatio)) : 0;
-  const int e2 = w2 > static_cast<qreal>(0)
-                   ? qMax(1, qRound(w2*pixelRatio)) : 0;
+  int e1 = 0, e2 = 0;
+  outlineWidths(w1, w2, pixelRatio, e1, e2);
   if (e1 > 0)
     col1.setAlphaF(col1.alphaF() * qMin(static_cast<qreal>(1),
                                         w1*pixelRatio/static_cast<qreal>(e1)));
@@ -507,13 +542,15 @@ QPixmap Style::menuOutlineTiles(const frame_spec &fspec, const interior_spec &is
   const int fDev = qRound(static_cast<qreal>(f)*pixelRatio);
   const int midDev = qMax(2, qRound(static_cast<qreal>(SHADOW_MID)*pixelRatio));
   /* The mask is padded, so that the shape doesn't touch the image edges;
-     otherwise, eroding it would keep the outermost pixels. */
-  const int pad = e1 + e2 + 1;
+     otherwise, eroding it would keep the outermost pixels and dilating it would
+     be cut. */
+  const int reach = outward ? qMax(e1, e2) : e1 + e2;
+  const int pad = (outward ? e1 : 0) + 1;
   /* As with the shadow tiles, the corners are cut beyond the distance at which
      they can still affect the result -- here, the reach of the erosion, which
      is two-dimensional and would otherwise smear the rounded corners into the
      stretched middle tiles. */
-  const int c = fDev + e1 + e2;
+  const int c = fDev + reach;
   const int side = c + pad;
   const int len = 2*side + midDev;
   if (cornerSize) *cornerSize = side;
@@ -522,7 +559,7 @@ QPixmap Style::menuOutlineTiles(const frame_spec &fspec, const interior_spec &is
   const QString key = QString("kv_menu_outline-%1-%2-%3-%4-%5-%6-%7-%8-%9")
                       .arg(reinterpret_cast<quintptr>(this))
                       .arg(fspec.element).arg(ispec.element).arg(fDev)
-                      .arg(e1).arg(e2)
+                      .arg(e1).arg(e2).arg(outward)
                       .arg(col1.rgba()).arg(col2.rgba()).arg(pixelRatio);
   QPixmap pixmap;
   if (QPixmapCache::find(key, &pixmap))
@@ -538,13 +575,34 @@ QPixmap Style::menuOutlineTiles(const frame_spec &fspec, const interior_spec &is
   if (img.isNull()) return QPixmap();
   img.fill(Qt::transparent);
 
-  QImage eroded = shape;
+  /* With "outward", the shape is that of the menu background, which is drawn as
+     much wider as the inner outline: the inner outline is the innermost ring of
+     the background -- so that it is drawn over it -- while the outer outline is
+     grown around it. That way, the outlines are never covered by what the menu
+     contains: a menu item that is spread across the whole width ends exactly
+     where the inner outline begins.
+
+     Without "outward" -- when there is no shadow and so, no room around the menu
+     -- both outlines are drawn inside the shape. */
+  QImage inner = shape; // the boundary between the two outlines
+  QImage outer = shape; // the outer boundary of the outer outline
+  if (outward)
+  {
+    if (e1 > 0)
+      morphAlpha(outer, e1, true);
+  }
+  else if (e1 > 0)
+    morphAlpha(inner, e1, false);
+
+  QImage innermost = inner; // the inner boundary of the inner outline
+  if (e2 > 0)
+    morphAlpha(innermost, e2, false);
+
   QPainter p(&img);
   if (e1 > 0)
   {
-    erodeAlpha(eroded, e1);
-    QImage band = shape;
-    subtractAlpha(band, eroded);
+    QImage band = outer;
+    subtractAlpha(band, inner);
     QPainter bp(&band);
     bp.setCompositionMode(QPainter::CompositionMode_SourceIn);
     bp.fillRect(band.rect(), col1);
@@ -553,9 +611,8 @@ QPixmap Style::menuOutlineTiles(const frame_spec &fspec, const interior_spec &is
   }
   if (e2 > 0)
   {
-    QImage band = eroded;
-    erodeAlpha(eroded, e2);
-    subtractAlpha(band, eroded);
+    QImage band = inner;
+    subtractAlpha(band, innermost);
     QPainter bp(&band);
     bp.setCompositionMode(QPainter::CompositionMode_SourceIn);
     bp.fillRect(band.rect(), col2);
@@ -570,10 +627,8 @@ QPixmap Style::menuOutlineTiles(const frame_spec &fspec, const interior_spec &is
 }
 
 QPixmap Style::menuPanelPixmap(const frame_spec &fspec, const interior_spec &ispec,
-                               const QSize &size, qreal pixelRatio) const
-{
-  const QSize dev(qRound(static_cast<qreal>(size.width())*pixelRatio),
-                  qRound(static_cast<qreal>(size.height())*pixelRatio));
+                               const QSize &dev, qreal pixelRatio) const
+{ // "dev" is in device pixels
   if (dev.isEmpty()) return QPixmap();
 
   const QString key = QString("kv_menu_panel-%1-%2-%3-%4-%5-%6")
@@ -611,8 +666,22 @@ QPixmap Style::menuPanelPixmap(const frame_spec &fspec, const interior_spec &isp
 }
 
 void Style::drawMenuOutline(QPainter *painter, const QRect &bounds) const
+{ /* without a rendered shadow, there is no room around the menu */
+  qreal pixelRatio = painter->device() ? painter->device()->devicePixelRatioF()
+                                       : qApp->devicePixelRatio();
+  pixelRatio = qMax(pixelRatio, static_cast<qreal>(1));
+  drawMenuOutline(painter,
+                  QRect(qRound(static_cast<qreal>(bounds.left())*pixelRatio),
+                        qRound(static_cast<qreal>(bounds.top())*pixelRatio),
+                        qRound(static_cast<qreal>(bounds.width())*pixelRatio),
+                        qRound(static_cast<qreal>(bounds.height())*pixelRatio)),
+                  pixelRatio, false);
+}
+
+void Style::drawMenuOutline(QPainter *painter, const QRect &devBounds,
+                            qreal pixelRatio, bool outward) const
 {
-  if (!bounds.isValid()
+  if (!devBounds.isValid()
       || tspec_.menu_outline_width + tspec_.menu_inner_outline_width
          <= static_cast<qreal>(0))
   {
@@ -624,20 +693,10 @@ void Style::drawMenuOutline(QPainter *painter, const QRect &bounds) const
   fspec.expansion = 0;
   const interior_spec ispec = getInteriorSpec(group);
 
-  qreal pixelRatio = painter->device() ? painter->device()->devicePixelRatioF()
-                                       : qApp->devicePixelRatio();
-  pixelRatio = qMax(pixelRatio, static_cast<qreal>(1));
-
   int side = 0, pad = 0;
-  const QPixmap tiles = menuOutlineTiles(fspec, ispec, pixelRatio, &side, &pad);
+  const QPixmap tiles = menuOutlineTiles(fspec, ispec, pixelRatio, outward, &side, &pad);
   if (tiles.isNull() || side <= 0) return;
-  /* The device rectangle is rounded exactly as in drawShadowedMenuPanel(), so
-     that the outlines always coincide with the edges of the menu. The tiles are
-     padded but transparent there. */
-  const QRect devBounds(qRound(static_cast<qreal>(bounds.left())*pixelRatio),
-                        qRound(static_cast<qreal>(bounds.top())*pixelRatio),
-                        qRound(static_cast<qreal>(bounds.width())*pixelRatio),
-                        qRound(static_cast<qreal>(bounds.height())*pixelRatio));
+  /* the tiles are padded but transparent there */
   drawShadowTiles(painter, devBounds.adjusted(-pad,-pad,pad,pad),
                   tiles, side, pixelRatio);
 }
@@ -666,6 +725,9 @@ void Style::drawShadowedMenuPanel(QPainter *painter, const QRect &bounds) const
                    qRound(static_cast<qreal>(R.width())*pixelRatio),
                    qRound(static_cast<qreal>(R.height())*pixelRatio));
   const int depthDev = qRound(static_cast<qreal>(depth)*pixelRatio);
+  int e1 = 0, e2 = 0;
+  outlineWidths(tspec_.menu_outline_width, tspec_.menu_inner_outline_width,
+                pixelRatio, e1, e2);
 
   int side = 0;
   const QPixmap tiles = menuShadowTiles(fspec, ispec, depth, pixelRatio, &side);
@@ -682,13 +744,19 @@ void Style::drawShadowedMenuPanel(QPainter *painter, const QRect &bounds) const
     painter->save();
     painter->setOpacity(1.0 - static_cast<qreal>(tspec_.reduce_menu_opacity)/100.0);
   }
+  /* The background is drawn as much wider as the inner outline, which is then
+     drawn over its outermost ring. So, the menu items -- which cover exactly
+     "R" -- end where that outline begins. */
+  const QRect devPanel(devR.adjusted(-e2,-e2,e2,e2));
   QPixmap panel;
-  if (static_cast<qreal>(qRound(pixelRatio)) != pixelRatio)
-    panel = menuPanelPixmap(fspec, ispec, R.size(), pixelRatio); // see the note there
+  if (e2 > 0 || static_cast<qreal>(qRound(pixelRatio)) != pixelRatio)
+  { // see the note in menuPanelPixmap()
+    panel = menuPanelPixmap(fspec, ispec, devPanel.size(), pixelRatio);
+  }
   if (!panel.isNull())
   {
-    painter->drawPixmap(QRectF(static_cast<qreal>(devR.left())/pixelRatio,
-                               static_cast<qreal>(devR.top())/pixelRatio,
+    painter->drawPixmap(QRectF(static_cast<qreal>(devPanel.left())/pixelRatio,
+                               static_cast<qreal>(devPanel.top())/pixelRatio,
                                static_cast<qreal>(panel.width())/pixelRatio,
                                static_cast<qreal>(panel.height())/pixelRatio),
                         panel, QRectF(panel.rect()));
@@ -703,7 +771,7 @@ void Style::drawShadowedMenuPanel(QPainter *painter, const QRect &bounds) const
     painter->restore();
 
   /* the outlines aren't affected by the menu opacity */
-  drawMenuOutline(painter, R);
+  drawMenuOutline(painter, devPanel, pixelRatio, true);
 }
 
 void Style::renderSliderTick(QPainter *painter,

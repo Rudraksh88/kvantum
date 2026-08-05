@@ -939,6 +939,25 @@ void Style::polish(QWidget *widget)
       translucentWidgets_.insert(widget);
       connect(widget, &QObject::destroyed, this, &Style::noTranslucency);
 
+      /* A combo popup is a QFrame, whose contents margins are its frame width on
+         all sides. So, its view can't be inset horizontally and vertically by
+         different amounts, as the items of a real menu are. With spread items,
+         the frame width is the horizontal margin (-> PM_DefaultFrameWidth) and
+         the rest of the vertical margin is added by the layout; otherwise, the
+         first and last items would lose the space that they have in menus. */
+      if (tspec_.spread_menuitems && widget->inherits("QComboBoxPrivateContainer"))
+      {
+        if (QLayout *cl = widget->layout())
+        {
+          QStyleOption opt;
+          opt.initFrom(widget);
+          const int extra = pixelMetric(PM_MenuVMargin,&opt,widget)
+                            - pixelMetric(PM_MenuHMargin,&opt,widget);
+          if (extra > 0)
+            cl->setContentsMargins(0, extra, 0, extra);
+        }
+      }
+
       if (!widget->inherits("QComboBoxPrivateContainer") || tspec_.combo_menu)
       {
         if (blurHelper_ == nullptr && tspec_now.popup_blurring)

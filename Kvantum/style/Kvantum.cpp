@@ -13194,6 +13194,10 @@ int Style::pixelMetric(QStyle::PixelMetric metric, const QStyleOption *option, c
           int hMargin = pixelMetric(PM_MenuHMargin,option,widget);
           if (hMargin == 0) return 0; /* either menu items are spread and there's no shadow or compossiting
                                          or, improbably, shadow and horizontal menu frames are both zero */
+          /* With spread items, the view should reach the horizontal borders of the
+             menu, as it does when the horizontal margin is zero. Otherwise, the
+             greater vertical margin would keep it away from them. */
+          if (tspec_.spread_menuitems) return hMargin;
           return qMax(hMargin, pixelMetric(PM_MenuVMargin,option,widget));
       }
       const frame_spec fspec = getFrameSpec(KSL("GenericFrame"));
