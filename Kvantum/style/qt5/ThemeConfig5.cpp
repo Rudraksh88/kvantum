@@ -658,6 +658,35 @@ theme_spec ThemeConfig::getCompositeSpec()
       v = getValue(KSL("General"),KSL("tooltip_shadow_depth"));
       if (v.isValid())
         compositeSpecs_.tooltip_shadow_depth = qMax(v.toInt(),0);
+
+      /* a rendered menu shadow is meaningful only if space is reserved for it */
+      if (compositeSpecs_.menu_shadow_depth > 0)
+      {
+        v = getValue(KSL("General"),KSL("menu_shadow_radius"));
+        if (v.isValid())
+          compositeSpecs_.menu_shadow_radius = qBound(0,
+                                                      v.toInt(),
+                                                      compositeSpecs_.menu_shadow_depth);
+        if (compositeSpecs_.menu_shadow_radius > 0)
+        {
+          /* the shadow shouldn't be cut by the reserved space */
+          const int maxOffset = compositeSpecs_.menu_shadow_depth
+                                - compositeSpecs_.menu_shadow_radius;
+          v = getValue(KSL("General"),KSL("menu_shadow_x_offset"));
+          if (v.isValid())
+            compositeSpecs_.menu_shadow_x_offset = qBound(-maxOffset,v.toInt(),maxOffset);
+          v = getValue(KSL("General"),KSL("menu_shadow_y_offset"));
+          if (v.isValid())
+            compositeSpecs_.menu_shadow_y_offset = qBound(-maxOffset,v.toInt(),maxOffset);
+          v = getValue(KSL("General"),KSL("menu_shadow_color"));
+          if (v.isValid())
+          {
+            const QString col = v.toString();
+            if (!col.isEmpty())
+              compositeSpecs_.menu_shadow_color = col;
+          }
+        }
+      }
     }
 
     return compositeSpecs_;

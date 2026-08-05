@@ -520,13 +520,50 @@ submenu_overlap                   Integer             The horizontal overlap bet
                                                       default is 0. It cannot be greater than
                                                       16px.
 
-menu_shadow_depth                 Integer             The depth of the shadow menus cast.
-                                                      A value of zero, its absence or a false
-                                                      value for "composite" means no shadow.
+menu_shadow_depth                 Integer             The depth of the shadow menus cast, i.e.
+                                                      the space that is reserved for it around
+                                                      the menu. A value of zero, its absence or
+                                                      a false value for "composite" means no
+                                                      shadow.
 
                                                       Also, see "Theme-Making.pdf" →
                                                       Translucency and Shadow for Menus and
                                                       Tooltips
+
+menu_shadow_radius                Integer             The blur radius of a real menu shadow.
+                                                      With the default value of zero, the menu
+                                                      shadow is drawn with the SVG elements
+                                                      "menu-shadow-*", as before.
+
+                                                      With a positive value, those elements are
+                                                      ignored and the shadow is really rendered,
+                                                      by blurring the shape of the menu. Then,
+                                                      the menu frame is drawn with "menu-normal"
+                                                      — the same element that is used when there
+                                                      is no shadow — so that its borders are
+                                                      crisp and they don't disappear if the
+                                                      shadow is disabled.
+
+                                                      It cannot be greater than
+                                                      "menu_shadow_depth".
+
+menu_shadow_x_offset
+menu_shadow_y_offset              Integer             The horizontal and vertical offsets of a
+                                                      real menu shadow (zero by default). They
+                                                      are limited to the free space that is left
+                                                      by the blur radius, i.e. to
+                                                      ±(menu_shadow_depth − menu_shadow_radius),
+                                                      so that the shadow isn't cut.
+
+                                                      They have no effect if
+                                                      "menu_shadow_radius" is zero.
+
+menu_shadow_color                 #rrggbbaa           The color of a real menu shadow. The
+                                                      default is #00000080. Its alpha component
+                                                      controls how dark the shadow is.
+
+                                                      It has no effect if "menu_shadow_radius"
+                                                      is zero.
 
 tooltip_shadow_depth              Integer             The depth of the shadow tooltips cast.
                                                       A value of zero, its absence or a false

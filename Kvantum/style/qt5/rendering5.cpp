@@ -21,9 +21,111 @@
 #include <QPixmapCache>
 #include <QPainter>
 #include <QApplication>
+#include <QImage>
+
+#include <vector>
 
 namespace Kvantum
 {
+
+/* A single moving-average pass over "count" lines of "len" pixels each,
+   "step" being the distance between the pixels of a line and "lineStep"
+   that between the lines. Out-of-range pixels are clamped to the edges,
+   which is harmless here because the image is padded with transparency. */
+static void boxBlurPass(const quint8 *src, quint8 *dst,
+                        int len, int count, int r,
+                        int step, int lineStep)
+{
+  const int d = 2*r + 1;
+  for (int i = 0; i < count; ++i)
+  {
+    const quint8 *s = src + i*lineStep;
+    quint8 *t = dst + i*lineStep;
+    int sum = 0;
+    for (int j = -r; j <= r; ++j)
+      sum += s[qBound(0, j, len-1)*step];
+    for (int j = 0; j < len; ++j)
+    {
+      t[j*step] = static_cast<quint8>(sum/d);
+      sum += s[qBound(0, j+r+1, len-1)*step] - s[qBound(0, j-r, len-1)*step];
+    }
+  }
+}
+
+/* Blurs the alpha channel of a premultiplied ARGB image, dropping its colors.
+   Three box passes are a good approximation of a Gaussian blur. Each pass
+   spreads the image by the box radius, which is chosen such that the total
+   spread never exceeds "radius" — otherwise, the shadow could be cut by the
+   space that is reserved for it. */
+static void blurAlpha(QImage &img, int radius)
+{
+  const int w = img.width();
+  const int h = img.height();
+  if (radius < 1 || w < 1 || h < 1) return;
+
+  int r = radius/3;
+  int passes = 3;
+  if (r == 0)
+  { // a single pass, with the whole radius, for very small shadows
+    r = radius;
+    passes = 1;
+  }
+
+  std::vector<quint8> a(static_cast<size_t>(w)*static_cast<size_t>(h));
+  std::vector<quint8> b(a.size());
+  for (int y = 0; y < h; ++y)
+  {
+    const QRgb *line = reinterpret_cast<const QRgb*>(img.constScanLine(y));
+    quint8 *dst = a.data() + static_cast<size_t>(y)*static_cast<size_t>(w);
+    for (int x = 0; x < w; ++x)
+      dst[x] = static_cast<quint8>(qAlpha(line[x]));
+  }
+
+  for (int i = 0; i < passes; ++i)
+  {
+    boxBlurPass(a.data(), b.data(), w, h, r, 1, w); // horizontally
+    boxBlurPass(b.data(), a.data(), h, w, r, w, 1); // vertically
+  }
+
+  for (int y = 0; y < h; ++y)
+  {
+    QRgb *line = reinterpret_cast<QRgb*>(img.scanLine(y));
+    const quint8 *src = a.data() + static_cast<size_t>(y)*static_cast<size_t>(w);
+    for (int x = 0; x < w; ++x)
+      line[x] = qRgba(0, 0, 0, src[x]); // a valid premultiplied pixel
+  }
+}
+
+/* Turns a rendered shape into an opaque silhouette by scaling its alpha channel
+   up to the maximum alpha it contains (and drops its colors). Without this, the
+   shadow of a translucent menu would be seen through the menu itself. Returns
+   false if the shape is completely transparent. */
+static bool solidifyAlpha(QImage &img)
+{
+  const int w = img.width();
+  const int h = img.height();
+  if (w < 1 || h < 1) return false;
+
+  int maxAlpha = 0;
+  for (int y = 0; y < h && maxAlpha < 255; ++y)
+  {
+    const QRgb *line = reinterpret_cast<const QRgb*>(img.constScanLine(y));
+    for (int x = 0; x < w; ++x)
+      maxAlpha = qMax(maxAlpha, qAlpha(line[x]));
+  }
+  if (maxAlpha == 0) return false;
+
+  for (int y = 0; y < h; ++y)
+  {
+    QRgb *line = reinterpret_cast<QRgb*>(img.scanLine(y));
+    for (int x = 0; x < w; ++x)
+    {
+      line[x] = qRgba(0, 0, 0, // a valid premultiplied pixel
+                      qMin(255, qAlpha(line[x])*255/maxAlpha));
+    }
+  }
+  return true;
+}
 
 /* Here, instead of using the render() method of QSvgRenderer
    directly, we first make a QPixmap for drawing SVG elements. */
@@ -148,6 +250,156 @@ bool Style::renderElement(QPainter *painter,
     painter->restore();
 
   return true;
+}
+
+/* The number of stretchable pixels at the middle of the shadow tiles. */
+static const int SHADOW_MID = 2;
+
+QPixmap Style::menuShadowTiles(const frame_spec &fspec, const interior_spec &ispec,
+                               int depth, qreal pixelRatio, int *cornerSize) const
+{
+  const theme_spec tspec_now = settings_->getCompositeSpec();
+  const int radius = qBound(0, tspec_now.menu_shadow_radius, depth);
+  if (radius == 0) return QPixmap();
+
+  /* the shadow shouldn't fall outside the space reserved for it */
+  const int maxOffset = depth - radius;
+  const int xOff = qBound(-maxOffset, tspec_now.menu_shadow_x_offset, maxOffset);
+  const int yOff = qBound(-maxOffset, tspec_now.menu_shadow_y_offset, maxOffset);
+
+  QColor col = getFromRGBA(tspec_now.menu_shadow_color);
+  if (!col.isValid())
+    col = QColor(0, 0, 0, 128);
+
+  const int f = qMax(qMax(fspec.left,fspec.right), qMax(fspec.top,fspec.bottom));
+  /* The corners of the frame affect the shadow up to "radius" pixels away from
+     them. So, the tiles are cut beyond that; otherwise, the stretched middle
+     tiles wouldn't match the corner ones. */
+  const int c = f + radius;
+  const int side = c + depth; // the corner tiles are this wide
+  const int len = 2*side + SHADOW_MID;
+  if (cornerSize) *cornerSize = side;
+
+  /* NOTE: The address of this style object is a part of the key because
+           QPixmapCache is shared by the whole app but a style object is
+           made anew for each theme. */
+  const QString key = QString("kv_menu_shadow-%1-%2-%3-%4-%5-%6-%7-%8-%9-%10")
+                      .arg(reinterpret_cast<quintptr>(this))
+                      .arg(fspec.element).arg(ispec.element)
+                      .arg(f).arg(depth).arg(radius)
+                      .arg(xOff).arg(yOff)
+                      .arg(col.rgba()).arg(pixelRatio);
+  QPixmap pixmap;
+  if (QPixmapCache::find(key, &pixmap))
+    return pixmap;
+
+  const int size = qMax(1, qRound(static_cast<qreal>(len)*pixelRatio));
+  QImage shape(size, size, QImage::Format_ARGB32_Premultiplied);
+  if (shape.isNull()) return QPixmap();
+  shape.fill(Qt::transparent);
+
+  /* the shape whose shadow is to be cast */
+  const QRect body(depth, depth, 2*c + SHADOW_MID, 2*c + SHADOW_MID);
+  {
+    QPainter p(&shape);
+    p.scale(pixelRatio, pixelRatio);
+    if (!renderInterior(&p, body, fspec, ispec, ispec.element+"-normal"))
+      p.fillRect(interiorRect(body,fspec), Qt::black); // only the alpha matters
+    renderFrame(&p, body, fspec, fspec.element+"-normal");
+  }
+  if (!solidifyAlpha(shape)) return QPixmap(); // nothing is drawn
+
+  QImage img(size, size, QImage::Format_ARGB32_Premultiplied);
+  if (img.isNull()) return QPixmap();
+  img.fill(Qt::transparent);
+  {
+    QPainter p(&img);
+    p.drawImage(QPoint(qRound(static_cast<qreal>(xOff)*pixelRatio),
+                       qRound(static_cast<qreal>(yOff)*pixelRatio)),
+                shape);
+  }
+
+  blurAlpha(img, qRound(static_cast<qreal>(radius)*pixelRatio));
+
+  {
+    QPainter p(&img);
+    /* give the blurred shape its color... */
+    p.setCompositionMode(QPainter::CompositionMode_SourceIn);
+    p.fillRect(img.rect(), col);
+    /* ... and cut the menu out of it, so that a translucent
+       menu isn't darkened by its own shadow */
+    p.setCompositionMode(QPainter::CompositionMode_DestinationOut);
+    p.drawImage(QPoint(0,0), shape);
+  }
+
+  pixmap = QPixmap::fromImage(img);
+  QPixmapCache::insert(key, pixmap);
+  return pixmap;
+}
+
+void Style::drawShadowedMenuPanel(QPainter *painter, const QRect &bounds) const
+{
+  if (realMenuShadow_.count() != 4 || !bounds.isValid())
+    return;
+
+  const QString group = QStringLiteral("Menu");
+  frame_spec fspec = getFrameSpec(group);
+  fspec.expansion = 0;
+  const interior_spec ispec = getInteriorSpec(group);
+
+  /* with a rendered shadow, the reserved margin is the same on all sides */
+  const int depth = realMenuShadow_.at(0);
+  const QRect R = bounds.marginsRemoved(QMargins(depth,depth,depth,depth));
+  if (!R.isValid()) return;
+
+  qreal pixelRatio = painter->device() ? painter->device()->devicePixelRatioF()
+                                       : qApp->devicePixelRatio();
+  pixelRatio = qMax(pixelRatio, static_cast<qreal>(1));
+
+  int side = 0;
+  const QPixmap tiles = menuShadowTiles(fspec, ispec, depth, pixelRatio, &side);
+  if (!tiles.isNull() && side > 0)
+  {
+    const int sd = qRound(static_cast<qreal>(side)*pixelRatio);
+    const int md = tiles.width() - 2*sd;
+    const int w = bounds.width();
+    const int h = bounds.height();
+    if (md > 0 && w >= 2*side && h >= 2*side)
+    {
+      const int l = bounds.left();
+      const int t = bounds.top();
+      const int r = bounds.right() - side + 1;
+      const int b = bounds.bottom() - side + 1;
+      const int tw = tiles.width();
+      const int th = tiles.height();
+      // corners
+      painter->drawPixmap(QRect(l,t,side,side), tiles, QRect(0,0,sd,sd));
+      painter->drawPixmap(QRect(r,t,side,side), tiles, QRect(tw-sd,0,sd,sd));
+      painter->drawPixmap(QRect(l,b,side,side), tiles, QRect(0,th-sd,sd,sd));
+      painter->drawPixmap(QRect(r,b,side,side), tiles, QRect(tw-sd,th-sd,sd,sd));
+      // edges
+      painter->drawPixmap(QRect(l+side,t,w-2*side,side), tiles, QRect(sd,0,md,sd));
+      painter->drawPixmap(QRect(l+side,b,w-2*side,side), tiles, QRect(sd,th-sd,md,sd));
+      painter->drawPixmap(QRect(l,t+side,side,h-2*side), tiles, QRect(0,sd,sd,md));
+      painter->drawPixmap(QRect(r,t+side,side,h-2*side), tiles, QRect(tw-sd,sd,sd,md));
+      /* the middle is skipped because the menu is drawn over it */
+    }
+    else // a menu smaller than the tiles (unlikely)
+      painter->drawPixmap(bounds, tiles, tiles.rect());
+  }
+
+  /* and now, the menu itself, with its own (crisp) frame */
+  const bool reduceOpacity(tspec_.reduce_menu_opacity > 0);
+  if (reduceOpacity)
+  {
+    painter->save();
+    painter->setOpacity(1.0 - static_cast<qreal>(tspec_.reduce_menu_opacity)/100.0);
+  }
+  if (!renderInterior(painter,R,fspec,ispec,ispec.element+"-normal"))
+    painter->fillRect(interiorRect(R,fspec), standardPalette().color(QPalette::Window));
+  renderFrame(painter,R,fspec,fspec.element+"-normal");
+  if (reduceOpacity)
+    painter->restore();
 }
 
 void Style::renderSliderTick(QPainter *painter,

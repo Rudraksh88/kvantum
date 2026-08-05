@@ -243,6 +243,15 @@ class Style : public QCommonStyle {
                         bool usePixmap = false // first make a QPixmap for drawing
                        ) const;
 
+    /* Make the 9 tiles of a real (blurred) shadow of the menu shape.
+       The tiles are cached, their corners being (frame width + radius + depth) wide. */
+    QPixmap menuShadowTiles(const frame_spec &fspec, const interior_spec &ispec,
+                            int depth, qreal pixelRatio,
+                            int *cornerSize = nullptr) const;
+    /* Draw a menu (or combo popup) panel with a rendered shadow around it.
+       The shadow occupies the margin that "realMenuShadow_" reserves. */
+    void drawShadowedMenuPanel(QPainter *painter, const QRect &bounds) const;
+
     /* Generic method that draws an indicator. */
     bool renderIndicator(QPainter *painter,
                          const QRect &bounds, // frame bounds

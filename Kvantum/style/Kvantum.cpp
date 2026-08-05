@@ -901,9 +901,12 @@ int Style::getMenuMargin(bool horiz) const
 {
   int margin = 0;
   theme_spec tspec_now = settings_->getCompositeSpec();
-  /* NOTE: No horizontal margin when menu items are spread across an opaque or shadowless menu. */
+  /* NOTE: No horizontal margin when menu items are spread across an opaque or shadowless menu.
+           The same is done with a rendered shadow because, then, the menu frame is drawn with
+           "menu-normal" and the items should reach its border, as without any shadow. */
   if (!horiz || !(tspec_.spread_menuitems
-                  && (tspec_.shadowless_popup || noComposite_ || !tspec_now.composite)))
+                  && (tspec_.shadowless_popup || noComposite_ || !tspec_now.composite
+                      || tspec_now.menu_shadow_radius > 0)))
   {
     const frame_spec fspec = getFrameSpec(KSL("Menu"));
     margin = horiz ? qMax(fspec.left,fspec.right) : qMax(fspec.top,fspec.bottom);
@@ -926,6 +929,19 @@ void Style::getShadow(const QString &widgetName, int thicknessH, int thicknessV)
       realMenuShadow_ = {0,0,0,0};
       setProperty("menu_shadow", QVariant::fromValue(realMenuShadow_));
       return; // otherwise, menus would be moved for a shadow that isn't drawn
+    }
+    const theme_spec tspec_now = settings_->getCompositeSpec();
+    if (tspec_now.menu_shadow_radius > 0)
+    {
+      /* The shadow is rendered by blurring the menu shape and so, it isn't
+         related to any SVG element. It reserves the same space on all sides,
+         the shadow offsets being limited to that space (-> ThemeConfig). */
+      const int d = tspec_now.menu_shadow_depth;
+      menuShadow_ = {static_cast<qreal>(d), static_cast<qreal>(d),
+                     static_cast<qreal>(d), static_cast<qreal>(d)};
+      realMenuShadow_ = {d,d,d,d};
+      setProperty("menu_shadow", QVariant::fromValue(realMenuShadow_));
+      return;
     }
   }
   else
@@ -3227,6 +3243,14 @@ void Style::drawPrimitive(QStyle::PrimitiveElement element,
 
       if (!tspec_.shadowless_popup
           && isTranslucent && tspec_now.menu_shadow_depth > 0
+          && tspec_now.menu_shadow_radius > 0
+          && menuShadow_.count() == 4)
+      { /* a real shadow, made by blurring the menu shape;
+           here, the frame is drawn with "menu-normal" */
+        drawShadowedMenuPanel(painter, r);
+      }
+      else if (!tspec_.shadowless_popup
+          && isTranslucent && tspec_now.menu_shadow_depth > 0
           && fspec.left >= tspec_now.menu_shadow_depth // otherwise shadow will have no meaning
           && menuShadow_.count() == 4)
       {
@@ -3402,6 +3426,13 @@ void Style::drawPrimitive(QStyle::PrimitiveElement element,
           }
 
           if (!tspec_.shadowless_popup
+              && isTranslucent && tspec_now.menu_shadow_depth > 0
+              && tspec_now.menu_shadow_radius > 0
+              && menuShadow_.count() == 4)
+          { // as above
+            drawShadowedMenuPanel(painter, r);
+          }
+          else if (!tspec_.shadowless_popup
               && isTranslucent && tspec_now.menu_shadow_depth > 0
               && fspec.left >= tspec_now.menu_shadow_depth // otherwise shadow will have no meaning
               && menuShadow_.count() == 4)
@@ -13253,19 +13284,24 @@ int Style::pixelMetric(QStyle::PixelMetric metric, const QStyleOption *option, c
       int h = 0;
       theme_spec tspec_now = settings_->getCompositeSpec();
       bool shadowDecided(tspec_.shadowless_popup || noComposite_ || !tspec_now.composite);
-      if (!(tspec_.spread_menuitems && shadowDecided))
+      const bool hasShadow(!shadowDecided
+                           && widget
+                           && translucentWidgets_.contains(widget) // combo menus are included
+                           /* detached menus may come here because of setSurfaceFormat() */
+                           && !widget->testAttribute(Qt::WA_X11NetWmWindowTypeMenu));
+      if (!(tspec_.spread_menuitems
+            && (shadowDecided
+                /* with a rendered shadow, the frame is drawn with "menu-normal"
+                   and the items should reach its border, as without any shadow */
+                || (hasShadow && tspec_now.menu_shadow_radius > 0))))
       { // this condition was used in getMenuMargin()
         h = qMax(fspec.left,fspec.right);
-        if (!shadowDecided
-            && widget
-            && translucentWidgets_.contains(widget) // combo menus are included
-            /* detached menus may come here because of setSurfaceFormat() */
-            && !widget->testAttribute(Qt::WA_X11NetWmWindowTypeMenu))
-        {
-          v += tspec_now.menu_shadow_depth;
-          h += tspec_now.menu_shadow_depth;
-          shadowDecided = true;
-        }
+      }
+      if (hasShadow)
+      {
+        v += tspec_now.menu_shadow_depth;
+        h += tspec_now.menu_shadow_depth;
+        shadowDecided = true;
       }
       /* a margin > 2px could create ugly corners without compositing */
       if (/*!tspec_now.composite || isLibreoffice_

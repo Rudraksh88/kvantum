@@ -134,6 +134,15 @@ typedef struct {
   bool no_window_pattern;
   /* depth of menu shadows */
   int menu_shadow_depth;
+  /* blur radius of rendered menu shadows;
+     with a positive value, the shadow isn't drawn with the SVG elements
+     "menu-shadow-*" anymore but is really rendered by blurring the shape
+     of the menu, so that the menu frame can be drawn with "menu-normal" */
+  int menu_shadow_radius;
+  /* offsets of rendered menu shadows */
+  int menu_shadow_x_offset, menu_shadow_y_offset;
+  /* color of rendered menu shadows */
+  QString menu_shadow_color;
   int menu_separator_height;
   /* the corner radius for blurring menus */
   int menu_blur_radius;
@@ -507,6 +516,10 @@ static inline void default_theme_spec(theme_spec &tspec) {
   tspec.no_inactiveness = false;
   tspec.no_window_pattern = false;
   tspec.menu_shadow_depth = 0;
+  tspec.menu_shadow_radius = 0;
+  tspec.menu_shadow_x_offset = 0;
+  tspec.menu_shadow_y_offset = 0;
+  tspec.menu_shadow_color = QString("#00000080");
   tspec.menu_separator_height = 10;
   tspec.menu_blur_radius = 0;
   tspec.spread_menuitems = false;
