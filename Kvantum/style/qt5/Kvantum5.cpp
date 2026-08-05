@@ -897,6 +897,7 @@ void Style::getShadow(const QString &widgetName, int thicknessH, int thicknessV)
       menuShadow_ = {0,0,0,0};
       realMenuShadow_ = {0,0,0,0};
       setProperty("menu_shadow", QVariant::fromValue(realMenuShadow_));
+      return; // otherwise, menus would be moved for a shadow that isn't drawn
     }
   }
   else
