@@ -665,6 +665,68 @@ QPixmap Style::menuPanelPixmap(const frame_spec &fspec, const interior_spec &isp
   return pixmap;
 }
 
+/* Snaps a real number to whole device pixels. */
+static inline qreal snapToDevice(qreal v, qreal pixelRatio)
+{
+  return static_cast<qreal>(qRound(v*pixelRatio))/pixelRatio;
+}
+
+void Style::drawMenuHighlight(QPainter *painter, const QRect &bounds,
+                              const QColor &color) const
+{
+  if (!bounds.isValid() || !color.isValid()) return;
+
+  qreal pixelRatio = painter->device() ? painter->device()->devicePixelRatioF()
+                                       : qApp->devicePixelRatio();
+  pixelRatio = qMax(pixelRatio, static_cast<qreal>(1));
+
+  /* With spread items, the margins are usually zero and the highlight covers
+     the whole width of the menu. Otherwise, they leave a gap around it, as in
+     the floating menu items of modern interfaces. */
+  QRectF r(bounds);
+  r.adjust(tspec_.menu_highlight_hmargin, tspec_.menu_highlight_vmargin,
+           -tspec_.menu_highlight_hmargin, -tspec_.menu_highlight_vmargin);
+  if (!r.isValid()) return;
+  /* whole device pixels, so that the edges are crisp */
+  r = QRectF(QPointF(snapToDevice(r.left(), pixelRatio),
+                     snapToDevice(r.top(), pixelRatio)),
+             QPointF(snapToDevice(r.right() + static_cast<qreal>(1), pixelRatio),
+                     snapToDevice(r.bottom() + static_cast<qreal>(1), pixelRatio)));
+
+  const qreal radius = qMin(snapToDevice(tspec_.menu_highlight_radius, pixelRatio),
+                            qMin(r.width(), r.height())/static_cast<qreal>(2));
+  painter->save();
+  painter->setPen(Qt::NoPen);
+  painter->setBrush(color);
+  if (radius > static_cast<qreal>(0))
+  {
+    painter->setRenderHint(QPainter::Antialiasing, true);
+    painter->drawRoundedRect(r, radius, radius);
+  }
+  else
+    painter->fillRect(r, color);
+  painter->restore();
+}
+
+void Style::drawMenuSeparator(QPainter *painter, const QRect &bounds,
+                              const QColor &color) const
+{
+  if (!bounds.isValid() || !color.isValid()) return;
+
+  qreal pixelRatio = painter->device() ? painter->device()->devicePixelRatioF()
+                                       : qApp->devicePixelRatio();
+  pixelRatio = qMax(pixelRatio, static_cast<qreal>(1));
+
+  /* a line of one device pixel, at the middle of the given rectangle */
+  const qreal thickness = static_cast<qreal>(1)/pixelRatio;
+  const qreal y = snapToDevice(static_cast<qreal>(bounds.top())
+                                 + static_cast<qreal>(bounds.height())/static_cast<qreal>(2),
+                               pixelRatio);
+  const qreal x = snapToDevice(bounds.left(), pixelRatio);
+  const qreal w = snapToDevice(bounds.left() + bounds.width(), pixelRatio) - x;
+  painter->fillRect(QRectF(x, y, w, thickness), color);
+}
+
 void Style::drawMenuOutline(QPainter *painter, const QRect &bounds) const
 { /* without a rendered shadow, there is no room around the menu */
   qreal pixelRatio = painter->device() ? painter->device()->devicePixelRatioF()

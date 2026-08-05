@@ -869,6 +869,27 @@ void Style::setAnimationOpacityOut()
   }
 }
 
+/* The space that should be left before the first menu item or after the last
+   one. It defaults to the corner radius of the menu and is never less than the
+   vertical frame width, which already gives that space. */
+int Style::getMenuInset(bool top) const
+{
+  const frame_spec fspec = getFrameSpec(QStringLiteral("Menu"));
+  const int frameInset = top ? fspec.top : fspec.bottom;
+  int inset = top ? tspec_.menu_top_inset : tspec_.menu_bottom_inset;
+  if (inset < 0)
+    inset = qRound(tspec_.menu_radius);
+  return qMax(inset, frameInset);
+}
+
+/* The part of the above inset that isn't given by the frame itself and so,
+   should be added to the contents margins of the menu. */
+int Style::getExtraMenuInset(bool top) const
+{
+  const frame_spec fspec = getFrameSpec(QStringLiteral("Menu"));
+  return getMenuInset(top) - (top ? fspec.top : fspec.bottom);
+}
+
 int Style::getMenuMargin(bool horiz) const
 {
   int margin = 0;
@@ -5679,7 +5700,16 @@ void Style::drawControl(QStyle::ControlElement element,
           lspec.tispace = qMin(lspec.tispace, 6);
 
         if (opt->menuItemType == QStyleOptionMenuItem::Separator)
-          renderElement(painter,dspec.element+"-separator",option->rect);
+        {
+          /* A separator that is drawn with an SVG element can't reach the
+             borders of a menu whose items are spread, because the element has
+             its own transparent margins. So, it can also be drawn here. */
+          const QColor sepCol = getFromRGBA(tspec_.menu_separator_color);
+          if (sepCol.isValid())
+            drawMenuSeparator(painter,option->rect,sepCol);
+          else
+            renderElement(painter,dspec.element+"-separator",option->rect);
+        }
         //else if (opt->menuItemType == QStyleOptionMenuItem::TearOff)
           //renderElement(painter,dspec.element+"-tearoff",option->rect,20,0);
         else
@@ -5687,6 +5717,7 @@ void Style::drawControl(QStyle::ControlElement element,
           /* don't draw panel for normal and disabled states */
           if (!status.startsWith(QLatin1String("normal")) && (option->state & State_Enabled))
           {
+            const QColor hlCol = getFromRGBA(tspec_.menu_highlight_color);
             if (isLibreoffice_ && widget == nullptr)
             {
               painter->save();
@@ -5695,6 +5726,10 @@ void Style::drawControl(QStyle::ControlElement element,
               painter->restore();
               lspec.pressColor = lspec.toggleColor
                                = getName(standardPalette().color(QPalette::HighlightedText));
+            }
+            else if (hlCol.isValid())
+            { // a rounded rectangle, drawn without any SVG element
+              drawMenuHighlight(painter,option->rect,hlCol);
             }
             else
             {
@@ -13104,7 +13139,22 @@ int Style::pixelMetric(QStyle::PixelMetric metric, const QStyleOption *option, c
     }
 
     case PM_MenuPanelWidth :
-    case PM_MenuDesktopFrameWidth : return 0;
+    case PM_MenuDesktopFrameWidth : {
+      /* This is the margin that Qt leaves between a menu and the edges of its
+         screen; it also limits the height beyond which a menu is scrollable.
+         So, it is used for limiting that height to a percentage of the screen
+         height. NOTE: Qt uses it horizontally too. */
+      if (tspec_.menu_max_height > 0 && widget)
+      {
+        if (const QScreen *sc = widget->screen())
+        {
+          const int h = sc->availableGeometry().height();
+          if (h > 0)
+            return qMax(0, h*(100 - tspec_.menu_max_height)/200);
+        }
+      }
+      return 0;
+    }
 
     case PM_SubMenuOverlap : {
       if (widget && widget->testAttribute(Qt::WA_StyleSheetTarget)) // not drawn by Kvantum

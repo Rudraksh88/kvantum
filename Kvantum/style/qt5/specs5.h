@@ -148,6 +148,23 @@ typedef struct {
      coming right after the outer one */
   qreal menu_outline_width, menu_inner_outline_width;
   QString menu_outline_color, menu_inner_outline_color;
+  /* the corner radius of the menu, as its SVG element draws it; it is the
+     default for the menu insets and for the blur radius */
+  qreal menu_radius;
+  /* the space before the first menu item and after the last one; a negative
+     value means the corner radius, if that is greater than the vertical frame
+     width, and the frame width otherwise */
+  int menu_top_inset, menu_bottom_inset;
+  /* colors of a manually drawn menu-item highlight and menu separator; when
+     they are absent, the SVG elements are used, as before */
+  QString menu_highlight_color, menu_separator_color;
+  /* the corner radius and the margins of a manually drawn highlight */
+  qreal menu_highlight_radius;
+  int menu_highlight_hmargin, menu_highlight_vmargin;
+  /* the maximum height of a menu, as a percentage of the available height of
+     its screen; beyond it, the menu is scrollable (if "scrollable_menu" is
+     true). Zero means the whole screen, as before. */
+  int menu_max_height;
   int menu_separator_height;
   /* the corner radius for blurring menus */
   int menu_blur_radius;
@@ -529,6 +546,13 @@ static inline void default_theme_spec(theme_spec &tspec) {
   tspec.menu_inner_outline_width = static_cast<qreal>(0);
   tspec.menu_outline_color = QString("#00000060");
   tspec.menu_inner_outline_color = QString("#ffffff28");
+  tspec.menu_radius = static_cast<qreal>(0);
+  tspec.menu_top_inset = -1;
+  tspec.menu_bottom_inset = -1;
+  tspec.menu_highlight_radius = static_cast<qreal>(0);
+  tspec.menu_highlight_hmargin = 0;
+  tspec.menu_highlight_vmargin = 0;
+  tspec.menu_max_height = 0;
   tspec.menu_separator_height = 10;
   tspec.menu_blur_radius = 0;
   tspec.spread_menuitems = false;

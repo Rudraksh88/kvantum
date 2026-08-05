@@ -266,7 +266,16 @@ void Style::polish(QWidget *widget)
          hard to believe, a menu can have the Dialog flag (-> qlipper)
          and a window can have the ToolTip flag (-> LXQtGroupPopup) */
       if (qobject_cast<QMenu*>(widget))
-      { // some apps (like QtAV Player) do weird things with menus
+      { /* The space before the first item and after the last one is given by
+           the contents margins, because a menu takes them into account but has
+           a single vertical margin (-> PM_MenuVMargin) for both of its ends.
+           They should be set before the menu is laid out. */
+        const int extraTop = getExtraMenuInset(true);
+        const int extraBottom = getExtraMenuInset(false);
+        if (extraTop > 0 || extraBottom > 0)
+          widget->setContentsMargins(0, extraTop, 0, extraBottom);
+
+        // some apps (like QtAV Player) do weird things with menus
         QColor menuTextColor = getFromRGBA(getLabelSpec(KSL("MenuItem")).normalColor);
         if (menuTextColor.isValid())
         {
@@ -999,16 +1008,26 @@ void Style::polish(QWidget *widget)
          the frame width is the horizontal margin (-> PM_DefaultFrameWidth) and
          the rest of the vertical margin is added by the layout; otherwise, the
          first and last items would lose the space that they have in menus. */
-      if (tspec_.spread_menuitems && widget->inherits("QComboBoxPrivateContainer"))
+      if (widget->inherits("QComboBoxPrivateContainer"))
       {
         if (QLayout *cl = widget->layout())
         {
-          QStyleOption opt;
-          opt.initFrom(widget);
-          const int extra = pixelMetric(PM_MenuVMargin,&opt,widget)
-                            - pixelMetric(PM_MenuHMargin,&opt,widget);
-          if (extra > 0)
-            cl->setContentsMargins(0, extra, 0, extra);
+          int extraTop = getExtraMenuInset(true);
+          int extraBottom = getExtraMenuInset(false);
+          if (tspec_.spread_menuitems)
+          {
+            QStyleOption opt;
+            opt.initFrom(widget);
+            const int extra = pixelMetric(PM_MenuVMargin,&opt,widget)
+                              - pixelMetric(PM_MenuHMargin,&opt,widget);
+            if (extra > 0)
+            {
+              extraTop += extra;
+              extraBottom += extra;
+            }
+          }
+          if (extraTop > 0 || extraBottom > 0)
+            cl->setContentsMargins(0, extraTop, 0, extraBottom);
         }
       }
 

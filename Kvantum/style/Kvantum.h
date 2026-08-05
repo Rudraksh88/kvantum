@@ -268,6 +268,14 @@ class Style : public QCommonStyle {
        one being drawn over its outermost ring. */
     void drawMenuOutline(QPainter *painter, const QRect &devBounds,
                          qreal pixelRatio, bool outward) const;
+    /* Draw the highlight of a menu item and a menu separator without any SVG
+       element, so that they can reach the borders of a menu with spread items
+       and have a corner radius of their own. */
+    void drawMenuHighlight(QPainter *painter, const QRect &bounds,
+                           const QColor &color) const;
+    void drawMenuSeparator(QPainter *painter, const QRect &bounds,
+                           const QColor &color) const;
+
     /* Draw a menu (or combo popup) panel with a rendered shadow around it.
        The shadow occupies the margin that "realMenuShadow_" reserves. */
     void drawShadowedMenuPanel(QPainter *painter, const QRect &bounds) const;
@@ -357,6 +365,10 @@ class Style : public QCommonStyle {
     /* Do some elements (like checkbox/radio-buttons for menu/view-item) exit? */
     bool elementExists(const QString &elementName) const;
 
+    /* Get the space before the first menu item or after the last one, and the
+       part of it that isn't already given by the menu frame. */
+    int getMenuInset(bool top) const;
+    int getExtraMenuInset(bool top) const;
     /* Get menu margins, including its shadow. */
     int getMenuMargin(bool horiz) const;
     /* Get pure shadow dimensions of menus/tooltips (when compositing is available). */

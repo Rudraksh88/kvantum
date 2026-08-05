@@ -744,6 +744,45 @@ theme_spec ThemeConfig::getThemeSpec()
   if (!v.toString().isEmpty())
     r.menu_inner_outline_color = v.toString();
 
+  v = getValue(KSL("General"),KSL("menu_radius"));
+  if (v.isValid())
+    r.menu_radius = qBound(static_cast<qreal>(0), v.toReal(), static_cast<qreal>(32));
+
+  v = getValue(KSL("General"),KSL("menu_top_inset"));
+  if (v.isValid())
+    r.menu_top_inset = qBound(0, v.toInt(), 64);
+  v = getValue(KSL("General"),KSL("menu_bottom_inset"));
+  if (v.isValid())
+    r.menu_bottom_inset = qBound(0, v.toInt(), 64);
+  /* if only one of them is given, it is used for both */
+  if (r.menu_top_inset < 0)
+    r.menu_top_inset = r.menu_bottom_inset;
+  else if (r.menu_bottom_inset < 0)
+    r.menu_bottom_inset = r.menu_top_inset;
+
+  v = getValue(KSL("General"),KSL("menu_highlight_color"));
+  if (!v.toString().isEmpty())
+    r.menu_highlight_color = v.toString();
+  v = getValue(KSL("General"),KSL("menu_highlight_radius"));
+  if (v.isValid())
+    r.menu_highlight_radius = qBound(static_cast<qreal>(0), v.toReal(), static_cast<qreal>(32));
+  v = getValue(KSL("General"),KSL("menu_highlight_hmargin"));
+  if (v.isValid())
+    r.menu_highlight_hmargin = qBound(0, v.toInt(), 32);
+  v = getValue(KSL("General"),KSL("menu_highlight_vmargin"));
+  if (v.isValid())
+    r.menu_highlight_vmargin = qBound(0, v.toInt(), 32);
+  v = getValue(KSL("General"),KSL("menu_separator_color"));
+  if (!v.toString().isEmpty())
+    r.menu_separator_color = v.toString();
+
+  v = getValue(KSL("General"),KSL("menu_max_height"));
+  if (v.isValid())
+  {
+    const int h = v.toInt();
+    r.menu_max_height = h <= 0 || h >= 100 ? 0 : qMax(h, 30);
+  }
+
   v = getValue(KSL("General"),KSL("spread_menuitems"));
   r.spread_menuitems = v.toBool();
 
@@ -1069,6 +1108,8 @@ theme_spec ThemeConfig::getThemeSpec()
   v = getValue(KSL("General"),KSL("menu_blur_radius"));
   if (v.isValid())
     r.menu_blur_radius = qMin(v.toInt(),10);
+  else /* the corners that are blurred are those of the menu */
+    r.menu_blur_radius = qMin(qRound(r.menu_radius),10);
 
   v = getValue(KSL("General"),KSL("tooltip_blur_radius"));
   if (v.isValid())

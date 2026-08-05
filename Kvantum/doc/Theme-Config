@@ -606,6 +606,66 @@ menu_outline_color
 menu_inner_outline_color          #rrggbbaa           The colors of the above outlines. The
                                                       defaults are #00000060 and #ffffff28.
 
+menu_radius                       Real                The corner radius of the menu, as its SVG
+                                                      element draws it. Kvantum can't know it
+                                                      otherwise, and uses it as the default for
+                                                      "menu_top_inset", "menu_bottom_inset" and
+                                                      "menu_blur_radius". Zero by default and 32
+                                                      at most.
+
+menu_top_inset
+menu_bottom_inset                 Integer             The space before the first menu item and
+                                                      after the last one. If only one of them is
+                                                      given, it is used for both. If neither is,
+                                                      "menu_radius" is used, so that the items
+                                                      keep away from the rounded corners.
+
+                                                      Neither can be smaller than the vertical
+                                                      frame width, which already gives that
+                                                      space.
+
+menu_highlight_color              #rrggbbaa           If it exists, the highlight of menu items
+                                                      is drawn by Kvantum -- as a rectangle with
+                                                      this color -- and not with the SVG elements
+                                                      of "MenuItem". Then, it can reach the
+                                                      borders of a menu whose items are spread,
+                                                      which an SVG element can't do because of
+                                                      its own transparent margins.
+
+menu_highlight_radius             Real                The corner radius of the above highlight
+                                                      (zero by default). With spread items, it
+                                                      is usually zero; with a positive value for
+                                                      the margins below, a rounded highlight
+                                                      floats inside the menu.
+
+menu_highlight_hmargin
+menu_highlight_vmargin            Integer             The horizontal and vertical gaps left
+                                                      around the above highlight (zero by
+                                                      default).
+
+menu_separator_color              #rrggbbaa           If it exists, menu separators are drawn by
+                                                      Kvantum -- as a line of one device pixel
+                                                      with this color -- and not with the SVG
+                                                      element "menu-separator", which can't reach
+                                                      the borders of a menu whose items are
+                                                      spread.
+
+menu_max_height                   Integer             The maximum height of a menu, as a
+                                                      percentage of the available height of its
+                                                      screen. Beyond it, the menu is scrollable
+                                                      if "scrollable_menu" is true. Zero (the
+                                                      default) or 100 means the whole height, as
+                                                      before; the minimum is 30.
+
+                                                      WARNING: Qt limits that height with the
+                                                      same margin that it leaves between a menu
+                                                      and the edges of its screen, and it uses
+                                                      that margin horizontally too. So, with a
+                                                      value smaller than 100, menus also keep
+                                                      that far away from the left and right edges
+                                                      of the screen. There is no way of separating
+                                                      the two from a style.
+
 tooltip_shadow_depth              Integer             The depth of the shadow tooltips cast.
                                                       A value of zero, its absence or a false
                                                       value for "composite" means no shadow.
@@ -613,8 +673,9 @@ tooltip_shadow_depth              Integer             The depth of the shadow to
 menu_blur_radius
 tooltip_blur_radius               Integer             The corner radii for blurring translucent
                                                       menus and tooltips that have rounded
-                                                      corners. The default value is 0 and the
-                                                      maximum is 10.
+                                                      corners. The maximum is 10. Without
+                                                      "menu_blur_radius", "menu_radius" is used;
+                                                      "tooltip_blur_radius" defaults to 0.
 
                                                       Usually, a value of 2 is enough for
                                                       preventing artifacts.
