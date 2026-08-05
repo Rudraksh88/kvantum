@@ -724,6 +724,26 @@ theme_spec ThemeConfig::getThemeSpec()
   if (v.isValid())
     r.menu_separator_height = qMin(qMax(v.toInt(),1),16);
 
+  /* NOTE: Menu outlines are drawn by the code, without any SVG element.
+           They don't need compositing. */
+  v = getValue(KSL("General"),KSL("menu_outline_width"));
+  if (v.isValid()) // it may be fractional
+    r.menu_outline_width = qBound(static_cast<qreal>(0),
+                                  v.toReal(),
+                                  static_cast<qreal>(8));
+  v = getValue(KSL("General"),KSL("menu_outline_color"));
+  if (!v.toString().isEmpty())
+    r.menu_outline_color = v.toString();
+
+  v = getValue(KSL("General"),KSL("menu_inner_outline_width"));
+  if (v.isValid()) // it may be fractional
+    r.menu_inner_outline_width = qBound(static_cast<qreal>(0),
+                                        v.toReal(),
+                                        static_cast<qreal>(8));
+  v = getValue(KSL("General"),KSL("menu_inner_outline_color"));
+  if (!v.toString().isEmpty())
+    r.menu_inner_outline_color = v.toString();
+
   v = getValue(KSL("General"),KSL("spread_menuitems"));
   r.spread_menuitems = v.toBool();
 

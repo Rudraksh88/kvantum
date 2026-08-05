@@ -3188,6 +3188,8 @@ void Style::drawPrimitive(QStyle::PrimitiveElement element,
         renderFrame(painter,r,fspec,fspec.element+"-normal");
         if (isTranslucent)
           painter->restore();
+        /* the outlines aren't affected by the menu opacity */
+        drawMenuOutline(painter, r);
       }
 
       break;
@@ -3351,6 +3353,7 @@ void Style::drawPrimitive(QStyle::PrimitiveElement element,
             renderFrame(painter,r,fspec,fspec.element+"-normal");
             if (isTranslucent)
               painter->restore();
+            drawMenuOutline(painter, r); // as above
           }
           break;
         }

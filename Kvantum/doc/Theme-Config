@@ -565,6 +565,37 @@ menu_shadow_color                 #rrggbbaa           The color of a real menu s
                                                       It has no effect if "menu_shadow_radius"
                                                       is zero.
 
+menu_outline_width
+menu_inner_outline_width          Real                The widths of the two menu outlines, which
+                                                      are drawn by the code -- without any SVG
+                                                      element -- around the shape of the menu,
+                                                      the inner one coming right after the outer
+                                                      one, as in a double border. Both are zero
+                                                      by default and cannot be greater than 8.
+
+                                                      They may be fractional. An outline is never
+                                                      thinner than one device pixel, but its
+                                                      opacity is reduced by as much as the
+                                                      rounding widened it. A width of 0.5, for
+                                                      example, gives a one-pixel outline at half
+                                                      the opacity of its color with a scale
+                                                      factor of 1, and a real hairline with a
+                                                      scale factor of 2.
+
+                                                      The outlines follow the real silhouette of
+                                                      the menu, whatever its shape is, and they
+                                                      aren't affected by "reduce_menu_opacity".
+
+                                                      NOTE: They aren't drawn if the shadow comes
+                                                      from the SVG elements "menu-shadow-*", i.e.
+                                                      they need either a positive value for
+                                                      "menu_shadow_radius" or a menu without any
+                                                      Kvantum shadow.
+
+menu_outline_color
+menu_inner_outline_color          #rrggbbaa           The colors of the above outlines. The
+                                                      defaults are #00000060 and #ffffff28.
+
 tooltip_shadow_depth              Integer             The depth of the shadow tooltips cast.
                                                       A value of zero, its absence or a false
                                                       value for "composite" means no shadow.

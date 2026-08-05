@@ -143,6 +143,11 @@ typedef struct {
   int menu_shadow_x_offset, menu_shadow_y_offset;
   /* color of rendered menu shadows */
   QString menu_shadow_color;
+  /* widths and colors of the two menu outlines, which are drawn by the code
+     (without any SVG element) around the shape of the menu, the inner one
+     coming right after the outer one */
+  qreal menu_outline_width, menu_inner_outline_width;
+  QString menu_outline_color, menu_inner_outline_color;
   int menu_separator_height;
   /* the corner radius for blurring menus */
   int menu_blur_radius;
@@ -520,6 +525,10 @@ static inline void default_theme_spec(theme_spec &tspec) {
   tspec.menu_shadow_x_offset = 0;
   tspec.menu_shadow_y_offset = 0;
   tspec.menu_shadow_color = QString("#00000080");
+  tspec.menu_outline_width = static_cast<qreal>(0);
+  tspec.menu_inner_outline_width = static_cast<qreal>(0);
+  tspec.menu_outline_color = QString("#00000060");
+  tspec.menu_inner_outline_color = QString("#ffffff28");
   tspec.menu_separator_height = 10;
   tspec.menu_blur_radius = 0;
   tspec.spread_menuitems = false;

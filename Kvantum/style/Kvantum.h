@@ -243,11 +243,26 @@ class Style : public QCommonStyle {
                         bool usePixmap = false // first make a QPixmap for drawing
                        ) const;
 
+    /* Draw the menu shape into a square image of "len" logical pixels and make
+       an opaque silhouette of it, to be used for shadows and outlines. */
+    QImage menuShapeMask(const frame_spec &fspec, const interior_spec &ispec,
+                         int len, const QRect &body, qreal pixelRatio) const;
     /* Make the 9 tiles of a real (blurred) shadow of the menu shape.
        The tiles are cached, their corners being (frame width + radius + depth) wide. */
     QPixmap menuShadowTiles(const frame_spec &fspec, const interior_spec &ispec,
                             int depth, qreal pixelRatio,
                             int *cornerSize = nullptr) const;
+    /* Make the 9 tiles of the menu outlines, which are the bands between the
+       menu silhouette and its eroded copies. Also cached. */
+    QPixmap menuOutlineTiles(const frame_spec &fspec, const interior_spec &ispec,
+                             qreal pixelRatio,
+                             int *cornerSize = nullptr, int *padding = nullptr) const;
+    /* Make a cached pixmap of the menu panel, with device pixels, so that its
+       frame has no seams when the scale factor is fractional. */
+    QPixmap menuPanelPixmap(const frame_spec &fspec, const interior_spec &ispec,
+                            const QSize &size, qreal pixelRatio) const;
+    /* Draw the menu outlines around (and inside) the given menu rectangle. */
+    void drawMenuOutline(QPainter *painter, const QRect &bounds) const;
     /* Draw a menu (or combo popup) panel with a rendered shadow around it.
        The shadow occupies the margin that "realMenuShadow_" reserves. */
     void drawShadowedMenuPanel(QPainter *painter, const QRect &bounds) const;
