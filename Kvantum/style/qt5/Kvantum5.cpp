@@ -5716,19 +5716,26 @@ void Style::drawControl(QStyle::ControlElement element,
              its own transparent margins. So, it can also be drawn here. */
           const QColor sepCol = getFromRGBA(tspec_.menu_separator_color);
           if (sepCol.isValid())
+          { // it reaches the borders of the menu, unlike the SVG element
             drawMenuSeparator(painter,option->rect,sepCol);
+            drawMenuOutlineOverItem(painter,option->rect,widget);
+          }
           else
+          {
             renderElement(painter,dspec.element+"-separator",option->rect);
-          /* the menu outlines are drawn under the items */
-          drawMenuOutlineOverItem(painter,option->rect,widget);
+            if (combo != nullptr) // its delegate covers the whole item
+              drawMenuOutlineOverItem(painter,option->rect,widget);
+          }
         }
         //else if (opt->menuItemType == QStyleOptionMenuItem::TearOff)
           //renderElement(painter,dspec.element+"-tearoff",option->rect,20,0);
         else
         {
           /* don't draw panel for normal and disabled states */
+          bool panelDrawn(false);
           if (!status.startsWith(QLatin1String("normal")) && (option->state & State_Enabled))
           {
+            panelDrawn = true;
             const QColor hlCol = getFromRGBA(tspec_.menu_highlight_color);
             if (isLibreoffice_ && widget == nullptr)
             {
@@ -5749,11 +5756,13 @@ void Style::drawControl(QStyle::ControlElement element,
               renderInterior(painter,option->rect,fspec,ispec,ispec.element+"-"+status);
             }
           }
-          /* The outlines are drawn with the menu panel, i.e. under its items,
-             so they are drawn again over this one -- which may cover them, be
-             it with a highlight or with the opaque background that the delegate
-             of a combo popup gives to every item. */
-          drawMenuOutlineOverItem(painter,option->rect,widget);
+          /* The outlines are drawn with the menu panel, i.e. under the items,
+             so they are drawn again over this one if it covered them -- with
+             its panel or, in a combo popup, with the opaque background that its
+             delegate gives to every item. Otherwise, they would be drawn twice
+             and their colors, which are translucent, would be doubled. */
+          if (panelDrawn || combo != nullptr)
+            drawMenuOutlineOverItem(painter,option->rect,widget);
 
           QString txt = opt->text;
           txt.replace('\n', ' '); // may be needed with combos
@@ -13180,11 +13189,13 @@ int Style::pixelMetric(QStyle::PixelMetric metric, const QStyleOption *option, c
       //if (isLibreoffice_) return QCommonStyle::pixelMetric(metric,option,widget);
       if (QApplication::layoutDirection() == Qt::RightToLeft)
         return 0; // RTL submenu positioning is a mess in Qt5
-      int so = tspec_.submenu_overlap;
-      /* Even when PM_SubMenuOverlap is set to zero, there's an overlap
-         equal to PM_MenuHMargin. So, we make the overlap accurate here. */
-      so -= getMenuMargin(true);
-      return -so;
+      /* Qt puts the left edge of the submenu at the right edge of the item that
+         opened it, plus this metric (-> QMenu::internalDelayedPopup). That item
+         ends PM_MenuHMargin before the menu, and the shadows of the two menus
+         cancel each other out, because a submenu is moved by both of them
+         (-> eventFilter). So, the visible overlap is the menu margin plus one
+         -- QRect::right() being one pixel short -- minus this metric. */
+      return getMenuMargin(true) + 1 - tspec_.submenu_overlap;
     }
 
     case PM_MenuHMargin :
@@ -14537,6 +14548,31 @@ QSize Style::sizeFromContents(QStyle::ContentsType type,
             s.setHeight(qMax(s.height(),
                              qMin(smallIconSize, pixelMetric(PM_IndicatorHeight,option,widget))));
           }
+        }
+
+        /* With a vertical padding, the height is that of the contents plus
+           twice the padding. It replaces the vertical spacing of the theme --
+           and the minimum height that Qt imposes -- so that a padding of zero
+           makes the item (and its highlight) hug its contents. */
+        if (tspec_.menu_item_vpadding >= 0
+            && opt->menuItemType != QStyleOptionMenuItem::Separator)
+        {
+          int h = QFontMetrics(opt->font).height();
+          /* as with the width, the icon column is taken into account whenever
+             the menu has icons, so that the items have the same height */
+          if (!hspec_.iconless_menu
+              && (!opt->icon.isNull() || opt->maxIconWidth > 0 || widget == nullptr))
+          {
+            h = qMax(h, iconSize.height());
+          }
+          if (opt->menuItemType == QStyleOptionMenuItem::SubMenu)
+            h = qMax(h, getIndicatorSpec(group).size);
+          if (opt->checkType == QStyleOptionMenuItem::Exclusive
+              || opt->checkType == QStyleOptionMenuItem::NonExclusive)
+          {
+            h = qMax(h, qMin(smallIconSize, pixelMetric(PM_IndicatorHeight,option,widget)));
+          }
+          s.setHeight(h + 2*tspec_.menu_item_vpadding);
         }
 
         return s;

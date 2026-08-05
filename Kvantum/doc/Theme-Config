@@ -515,10 +515,11 @@ scrollable_menu                   true/false          Should big menus be scroll
 menu_separator_height             Integer             The height of menu separators. 10 by
                                                       default and always between 1 and 16 px.
 
-submenu_overlap                   Integer             The horizontal overlap between a
-                                                      submenu and its parent menu. The
-                                                      default is 0. It cannot be greater than
-                                                      16px.
+submenu_overlap                   Integer             The horizontal overlap between the visible
+                                                      edges of a submenu and its parent menu. A
+                                                      negative value separates them by as many
+                                                      pixels instead. Zero (the default) makes
+                                                      their edges touch, and the range is ±32px.
 
 menu_shadow_depth                 Integer             The depth of the shadow menus cast, i.e.
                                                       the space that is reserved for it around
@@ -659,6 +660,20 @@ menu_highlight_hmargin
 menu_highlight_vmargin            Integer             The horizontal and vertical gaps left
                                                       around the above highlight (zero by
                                                       default).
+
+menu_item_vpadding                Integer             The space above and below the contents of
+                                                      a menu item. It replaces the vertical
+                                                      spacing that the "MenuItem" group gives
+                                                      them -- and the minimum height that Qt
+                                                      imposes -- so that a value of zero makes
+                                                      the item, and its highlight, hug its text
+                                                      and icon. Without it, the theme decides,
+                                                      as before. The maximum is 32.
+
+                                                      The contents are the text, the icon (in a
+                                                      menu that has icons), the check mark and
+                                                      the submenu arrow, so that all items have
+                                                      the same height.
 
 menu_separator_color              #rrggbbaa           If it exists, menu separators are drawn by
                                                       Kvantum -- as a line of one device pixel

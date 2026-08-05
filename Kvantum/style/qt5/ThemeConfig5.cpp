@@ -772,6 +772,9 @@ theme_spec ThemeConfig::getThemeSpec()
   v = getValue(KSL("General"),KSL("menu_highlight_vmargin"));
   if (v.isValid())
     r.menu_highlight_vmargin = qBound(0, v.toInt(), 32);
+  v = getValue(KSL("General"),KSL("menu_item_vpadding"));
+  if (v.isValid()) // otherwise, the theme decides
+    r.menu_item_vpadding = qBound(0, v.toInt(), 32);
   v = getValue(KSL("General"),KSL("menu_separator_color"));
   if (!v.toString().isEmpty())
     r.menu_separator_color = v.toString();
@@ -947,8 +950,8 @@ theme_spec ThemeConfig::getThemeSpec()
     r.opaque << v.toStringList();
 
   v = getValue(KSL("General"),KSL("submenu_overlap"));
-  if (v.isValid()) // -1 by default
-    r.submenu_overlap = qMin(qMax(v.toInt(),0),16);
+  if (v.isValid()) // a negative value separates the submenu from its parent
+    r.submenu_overlap = qBound(-32, v.toInt(), 32);
 
   v = getValue(KSL("General"),KSL("submenu_delay"));
   if (v.isValid()) // 250 by default
