@@ -158,6 +158,7 @@ Style::Style(bool useDark) : QCommonStyle()
   defaultRndr_ = themeRndr_ = nullptr;
 
   noComposite_ = false;
+  renderedMenuShadow_ = false;
 
   QString homeDir = QDir::homePath();
 
@@ -933,6 +934,7 @@ void Style::getShadow(const QString &widgetName, int thicknessH, int thicknessV)
       menuShadow_ = {static_cast<qreal>(d), static_cast<qreal>(d),
                      static_cast<qreal>(d), static_cast<qreal>(d)};
       realMenuShadow_ = {d,d,d,d};
+      renderedMenuShadow_ = true;
       setProperty("menu_shadow", QVariant::fromValue(realMenuShadow_));
       return;
     }
@@ -3204,9 +3206,14 @@ void Style::drawPrimitive(QStyle::PrimitiveElement element,
           painter->save();
           painter->setOpacity(1.0 - static_cast<qreal>(tspec_.reduce_menu_opacity)/100.0);
         }
-        if (!widget || !renderInterior(painter,r,fspec,ispec,ispec.element+"-normal")) // QML
-          painter->fillRect(r, standardPalette().color(QPalette::Window));
-        renderFrame(painter,r,fspec,fspec.element+"-normal");
+        /* with a corner radius, the panel is drawn into a pixmap, whose corners
+           are cut -- as with a rendered shadow */
+        if (!isTranslucent || !drawRoundedMenuPanel(painter,r,fspec,ispec))
+        {
+          if (!widget || !renderInterior(painter,r,fspec,ispec,ispec.element+"-normal")) // QML
+            painter->fillRect(r, standardPalette().color(QPalette::Window));
+          renderFrame(painter,r,fspec,fspec.element+"-normal");
+        }
         if (isTranslucent)
           painter->restore();
         /* the outlines aren't affected by the menu opacity */
@@ -3369,9 +3376,12 @@ void Style::drawPrimitive(QStyle::PrimitiveElement element,
             }
             else // we enforced translucency on the combo menu at polish(QWidget*)
               painter->fillRect(r, standardPalette().color(QPalette::Window));
-            if (!renderInterior(painter,r,fspec,ispec,ispec.element+"-normal") && isTranslucent)
-              painter->fillRect(r, standardPalette().color(QPalette::Window));
-            renderFrame(painter,r,fspec,fspec.element+"-normal");
+            if (!isTranslucent || !drawRoundedMenuPanel(painter,r,fspec,ispec)) // as above
+            {
+              if (!renderInterior(painter,r,fspec,ispec,ispec.element+"-normal") && isTranslucent)
+                painter->fillRect(r, standardPalette().color(QPalette::Window));
+              renderFrame(painter,r,fspec,fspec.element+"-normal");
+            }
             if (isTranslucent)
               painter->restore();
             drawMenuOutline(painter, r); // as above
@@ -5709,6 +5719,8 @@ void Style::drawControl(QStyle::ControlElement element,
             drawMenuSeparator(painter,option->rect,sepCol);
           else
             renderElement(painter,dspec.element+"-separator",option->rect);
+          /* the menu outlines are drawn under the items */
+          drawMenuOutlineOverItem(painter,option->rect,widget);
         }
         //else if (opt->menuItemType == QStyleOptionMenuItem::TearOff)
           //renderElement(painter,dspec.element+"-tearoff",option->rect,20,0);
@@ -5737,6 +5749,11 @@ void Style::drawControl(QStyle::ControlElement element,
               renderInterior(painter,option->rect,fspec,ispec,ispec.element+"-"+status);
             }
           }
+          /* The outlines are drawn with the menu panel, i.e. under its items,
+             so they are drawn again over this one -- which may cover them, be
+             it with a highlight or with the opaque background that the delegate
+             of a combo popup gives to every item. */
+          drawMenuOutlineOverItem(painter,option->rect,widget);
 
           QString txt = opt->text;
           txt.replace('\n', ' '); // may be needed with combos
@@ -13138,7 +13155,8 @@ int Style::pixelMetric(QStyle::PixelMetric metric, const QStyleOption *option, c
         return getFrameSpec(QStringLiteral("MenuBar")).left;
     }
 
-    case PM_MenuPanelWidth :
+    case PM_MenuPanelWidth : return 0;
+
     case PM_MenuDesktopFrameWidth : {
       /* This is the margin that Qt leaves between a menu and the edges of its
          screen; it also limits the height beyond which a menu is scrollable.
@@ -13177,9 +13195,31 @@ int Style::pixelMetric(QStyle::PixelMetric metric, const QStyleOption *option, c
       if (widget && widget->testAttribute(Qt::WA_StyleSheetTarget))
         return QCommonStyle::pixelMetric(metric,option,widget);
 
-      /* In Qt -> qcombobox.cpp, PM_MenuVMargin is used to add a
-         vertical margin to the combo menu but we don't want it. */
-      if (qobject_cast<const QComboBox*>(widget)) return 0;
+      /* In Qt -> qcombobox.cpp, twice this margin is added to the height of a
+         combo popup. We don't want any margin around its view but the vertical
+         space that we add to it with the contents margins of its layout
+         (-> polish) isn't taken into account by Qt, which would make the popup
+         scrollable although all of its items could be shown. */
+      if (const QComboBox *cb = qobject_cast<const QComboBox*>(widget))
+      {
+        if (metric == PM_MenuVMargin)
+        {
+          const QObjectList &kids = cb->children();
+          for (const QObject *o : kids)
+          {
+            if (o->inherits("QComboBoxPrivateContainer"))
+            { // it exists whenever Qt asks for this margin (-> QComboBox::showPopup)
+              if (const QLayout *cl = qobject_cast<const QWidget*>(o)->layout())
+              {
+                const QMargins m = cl->contentsMargins();
+                return (m.top() + m.bottom() + 1) / 2;
+              }
+              break;
+            }
+          }
+        }
+        return 0;
+      }
 
       /* return the stored value if it exists */
       if (widget && drawnMenus_.contains(widget))

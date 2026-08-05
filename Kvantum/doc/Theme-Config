@@ -586,15 +586,17 @@ menu_inner_outline_width          Real                The widths of the two menu
                                                       the menu, whatever its shape is, and they
                                                       aren't affected by "reduce_menu_opacity".
 
-                                                      They are drawn around the menu and not
-                                                      inside it -- their radii being concentric
-                                                      with its corners -- so that they are never
-                                                      covered by what the menu contains. A menu
-                                                      item that is spread across the whole width
-                                                      touches the inner outline exactly. They are
-                                                      also a part of the shape that casts the
-                                                      shadow, so they take a bit of the space
-                                                      that "menu_shadow_depth" reserves.
+                                                      The outer one is drawn around the menu and
+                                                      casts the shadow with it, so it takes a bit
+                                                      of the space that "menu_shadow_depth"
+                                                      reserves. The inner one is drawn over the
+                                                      menu, as its outermost ring, and their
+                                                      radii are concentric with its corners.
+
+                                                      A menu item that is spread across the whole
+                                                      width reaches the border of the menu and so,
+                                                      goes under the inner outline, which is drawn
+                                                      again over it.
 
                                                       NOTE: They aren't drawn if the shadow comes
                                                       from the SVG elements "menu-shadow-*", i.e.
@@ -606,12 +608,27 @@ menu_outline_color
 menu_inner_outline_color          #rrggbbaa           The colors of the above outlines. The
                                                       defaults are #00000060 and #ffffff28.
 
-menu_radius                       Real                The corner radius of the menu, as its SVG
-                                                      element draws it. Kvantum can't know it
-                                                      otherwise, and uses it as the default for
-                                                      "menu_top_inset", "menu_bottom_inset" and
-                                                      "menu_blur_radius". Zero by default and 32
-                                                      at most.
+menu_radius                       Real                The corner radius of the menu. Kvantum cuts
+                                                      the corners of the menu with it, so that its
+                                                      SVG element doesn't have to draw them, and
+                                                      everything that is made from the shape of
+                                                      the menu -- its rendered shadow, its
+                                                      outlines and its blurred region -- follows
+                                                      the same radius. Zero by default and 32 at
+                                                      most.
+
+                                                      It is also the default for "menu_top_inset"
+                                                      and "menu_bottom_inset", so that the items
+                                                      keep away from the rounded corners, and for
+                                                      "menu_blur_radius".
+
+                                                      NOTE: It can only cut the corners. The SVG
+                                                      element should have square corners for the
+                                                      radius to be exact; otherwise, the smaller
+                                                      of the two radii is seen. It has no effect
+                                                      with the SVG shadow elements
+                                                      ("menu-shadow-*"), which draw the corners of
+                                                      the menu themselves.
 
 menu_top_inset
 menu_bottom_inset                 Integer             The space before the first menu item and

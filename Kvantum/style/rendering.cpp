@@ -20,8 +20,12 @@
 #include <QSvgRenderer>
 #include <QPixmapCache>
 #include <QPainter>
+#include <QPainterPath>
 #include <QApplication>
 #include <QImage>
+#include <QMenu>
+#include <QComboBox>
+#include <QAbstractItemView>
 
 #include <vector>
 
@@ -125,6 +129,24 @@ static bool solidifyAlpha(QImage &img)
     }
   }
   return true;
+}
+
+/* Cuts the corners of what is drawn inside "bounds", so that the menu gets the
+   corner radius that its theme declares with "menu_radius". Everything is in
+   device pixels and the painter should be able to clear pixels. */
+static void cutMenuCorners(QPainter *painter, const QRectF &bounds, qreal radius)
+{
+  if (radius <= static_cast<qreal>(0) || !bounds.isValid()) return;
+  radius = qMin(radius, qMin(bounds.width(), bounds.height())/static_cast<qreal>(2));
+  QPainterPath corners;
+  corners.addRect(bounds);
+  QPainterPath rounded;
+  rounded.addRoundedRect(bounds, radius, radius);
+  painter->save();
+  painter->setRenderHint(QPainter::Antialiasing, true);
+  painter->setCompositionMode(QPainter::CompositionMode_Clear);
+  painter->fillPath(corners.subtracted(rounded), Qt::black);
+  painter->restore();
 }
 
 /* Shrinks ("dilate" being false) or grows the silhouette of an alpha mask by
@@ -420,6 +442,14 @@ QImage Style::menuShapeMask(const frame_spec &fspec, const interior_spec &ispec,
     renderFrame(&p, body, dspec, dspec.element+"-normal");
   }
   if (!solidifyAlpha(shape)) return QImage(); // nothing is drawn
+  /* The theme may want a corner radius of its own, which the SVG element can't
+     give. Then, the whole shape is rounded here -- and so are the shadow and
+     the outlines, which are made from it. */
+  if (tspec_.menu_radius > static_cast<qreal>(0))
+  {
+    QPainter p(&shape);
+    cutMenuCorners(&p, QRectF(body), tspec_.menu_radius*pixelRatio);
+  }
   return shape;
 }
 
@@ -443,7 +473,8 @@ QPixmap Style::menuShadowTiles(const frame_spec &fspec, const interior_spec &isp
            being resampled and always meet the menu exactly, whatever the scale
            factor is. */
   const int f = qMax(qMax(fspec.left,fspec.right), qMax(fspec.top,fspec.bottom));
-  const int fDev = qRound(static_cast<qreal>(f)*pixelRatio);
+  /* the corners of the menu are shaped by its frame and by its corner radius */
+  const int fDev = qRound(qMax(static_cast<qreal>(f), tspec_.menu_radius)*pixelRatio);
   const int depthDev = qRound(static_cast<qreal>(depth)*pixelRatio);
   int radiusDev = qMax(1, qRound(static_cast<qreal>(radius)*pixelRatio));
   const int xOffDev = qRound(static_cast<qreal>(xOff)*pixelRatio);
@@ -452,11 +483,12 @@ QPixmap Style::menuShadowTiles(const frame_spec &fspec, const interior_spec &isp
   /* The corners of the frame affect the shadow up to "radius" pixels away from
      them. So, the tiles are cut beyond that; otherwise, the stretched middle
      tiles wouldn't match the corner ones. */
-  /* the outlines are drawn around the menu, so they cast the shadow too */
+  /* the outer outline is drawn around the menu, so it casts the shadow too
+     (the inner one is drawn over the menu itself) */
   int e1 = 0, e2 = 0;
   outlineWidths(tspec_.menu_outline_width, tspec_.menu_inner_outline_width,
                 pixelRatio, e1, e2);
-  const int dilation = e1 + e2;
+  const int dilation = e1;
   if (dilation > 0) // keep the shadow inside the space reserved for it
     radiusDev = qMax(1, qMin(radiusDev, depthDev - dilation));
 
@@ -539,7 +571,8 @@ QPixmap Style::menuOutlineTiles(const frame_spec &fspec, const interior_spec &is
                                         w2*pixelRatio/static_cast<qreal>(e2)));
 
   const int f = qMax(qMax(fspec.left,fspec.right), qMax(fspec.top,fspec.bottom));
-  const int fDev = qRound(static_cast<qreal>(f)*pixelRatio);
+  /* as with the shadow tiles, the corner radius shapes the corners too */
+  const int fDev = qRound(qMax(static_cast<qreal>(f), tspec_.menu_radius)*pixelRatio);
   const int midDev = qMax(2, qRound(static_cast<qreal>(SHADOW_MID)*pixelRatio));
   /* The mask is padded, so that the shape doesn't touch the image edges;
      otherwise, eroding it would keep the outermost pixels and dilating it would
@@ -631,10 +664,12 @@ QPixmap Style::menuPanelPixmap(const frame_spec &fspec, const interior_spec &isp
 { // "dev" is in device pixels
   if (dev.isEmpty()) return QPixmap();
 
-  const QString key = QString("kv_menu_panel-%1-%2-%3-%4-%5-%6")
+  const QString key = QString("kv_menu_panel-%1-%2-%3-%4-%5-%6-%7-%8")
                       .arg(reinterpret_cast<quintptr>(this))
                       .arg(fspec.element).arg(ispec.element)
-                      .arg(dev.width()).arg(dev.height()).arg(pixelRatio);
+                      .arg(dev.width()).arg(dev.height()).arg(pixelRatio)
+                      /* the frame widths may be those of the menu margins */
+                      .arg(fspec.left + fspec.right).arg(fspec.top + fspec.bottom);
   QPixmap pixmap;
   if (QPixmapCache::find(key, &pixmap))
     return pixmap;
@@ -658,6 +693,8 @@ QPixmap Style::menuPanelPixmap(const frame_spec &fspec, const interior_spec &isp
     if (!renderInterior(&p, r, dspec, ispec, ispec.element+"-normal"))
       p.fillRect(interiorRect(r,dspec), standardPalette().color(QPalette::Window));
     renderFrame(&p, r, dspec, dspec.element+"-normal");
+    /* the corner radius of the theme, as with the silhouette */
+    cutMenuCorners(&p, QRectF(r), tspec_.menu_radius*pixelRatio);
   }
 
   if (dev.width()*dev.height() <= 4000000) // don't evict everything else
@@ -687,11 +724,18 @@ void Style::drawMenuHighlight(QPainter *painter, const QRect &bounds,
   r.adjust(tspec_.menu_highlight_hmargin, tspec_.menu_highlight_vmargin,
            -tspec_.menu_highlight_hmargin, -tspec_.menu_highlight_vmargin);
   if (!r.isValid()) return;
-  /* whole device pixels, so that the edges are crisp */
+  /* Whole device pixels, so that the edges are crisp. NOTE: The right and
+     bottom edges of a QRectF that is made from a QRect are already outside it
+     -- they aren't its last row and column -- and so, they shouldn't be moved
+     by one pixel. Otherwise, the highlight would cover a part of the next item
+     and would be cut by the clipping of Qt, which paints each item inside its
+     own rectangle (-> QMenu::paintEvent), so that its lower corners would lose
+     their rounding, while it would leave a residue in item views, whose
+     delegates aren't clipped. */
   r = QRectF(QPointF(snapToDevice(r.left(), pixelRatio),
                      snapToDevice(r.top(), pixelRatio)),
-             QPointF(snapToDevice(r.right() + static_cast<qreal>(1), pixelRatio),
-                     snapToDevice(r.bottom() + static_cast<qreal>(1), pixelRatio)));
+             QPointF(snapToDevice(r.right(), pixelRatio),
+                     snapToDevice(r.bottom(), pixelRatio)));
 
   const qreal radius = qMin(snapToDevice(tspec_.menu_highlight_radius, pixelRatio),
                             qMin(r.width(), r.height())/static_cast<qreal>(2));
@@ -787,9 +831,6 @@ void Style::drawShadowedMenuPanel(QPainter *painter, const QRect &bounds) const
                    qRound(static_cast<qreal>(R.width())*pixelRatio),
                    qRound(static_cast<qreal>(R.height())*pixelRatio));
   const int depthDev = qRound(static_cast<qreal>(depth)*pixelRatio);
-  int e1 = 0, e2 = 0;
-  outlineWidths(tspec_.menu_outline_width, tspec_.menu_inner_outline_width,
-                pixelRatio, e1, e2);
 
   int side = 0;
   const QPixmap tiles = menuShadowTiles(fspec, ispec, depth, pixelRatio, &side);
@@ -806,19 +847,20 @@ void Style::drawShadowedMenuPanel(QPainter *painter, const QRect &bounds) const
     painter->save();
     painter->setOpacity(1.0 - static_cast<qreal>(tspec_.reduce_menu_opacity)/100.0);
   }
-  /* The background is drawn as much wider as the inner outline, which is then
-     drawn over its outermost ring. So, the menu items -- which cover exactly
-     "R" -- end where that outline begins. */
-  const QRect devPanel(devR.adjusted(-e2,-e2,e2,e2));
+  /* The background covers exactly the rectangle of the menu items, so that the
+     inner outline -- which is its outermost ring -- is drawn over the menu
+     itself and the items can reach it (they are drawn over it and it is drawn
+     again over them, at CE_MenuItem). The outer outline is grown around it. */
   QPixmap panel;
-  if (e2 > 0 || static_cast<qreal>(qRound(pixelRatio)) != pixelRatio)
+  if (tspec_.menu_radius > static_cast<qreal>(0)
+      || static_cast<qreal>(qRound(pixelRatio)) != pixelRatio)
   { // see the note in menuPanelPixmap()
-    panel = menuPanelPixmap(fspec, ispec, devPanel.size(), pixelRatio);
+    panel = menuPanelPixmap(fspec, ispec, devR.size(), pixelRatio);
   }
   if (!panel.isNull())
   {
-    painter->drawPixmap(QRectF(static_cast<qreal>(devPanel.left())/pixelRatio,
-                               static_cast<qreal>(devPanel.top())/pixelRatio,
+    painter->drawPixmap(QRectF(static_cast<qreal>(devR.left())/pixelRatio,
+                               static_cast<qreal>(devR.top())/pixelRatio,
                                static_cast<qreal>(panel.width())/pixelRatio,
                                static_cast<qreal>(panel.height())/pixelRatio),
                         panel, QRectF(panel.rect()));
@@ -833,7 +875,116 @@ void Style::drawShadowedMenuPanel(QPainter *painter, const QRect &bounds) const
     painter->restore();
 
   /* the outlines aren't affected by the menu opacity */
-  drawMenuOutline(painter, devPanel, pixelRatio, true);
+  drawMenuOutline(painter, devR, pixelRatio, true);
+}
+
+/* The panel of a menu that has no rendered shadow, with the corner radius of
+   the theme. Returns false if there is no such radius or nothing is drawn. */
+bool Style::drawRoundedMenuPanel(QPainter *painter, const QRect &bounds,
+                                 const frame_spec &fspec,
+                                 const interior_spec &ispec) const
+{
+  if (tspec_.menu_radius <= static_cast<qreal>(0) || !bounds.isValid())
+    return false;
+
+  qreal pixelRatio = painter->device() ? painter->device()->devicePixelRatioF()
+                                       : qApp->devicePixelRatio();
+  pixelRatio = qMax(pixelRatio, static_cast<qreal>(1));
+  const QRect dev(qRound(static_cast<qreal>(bounds.left())*pixelRatio),
+                  qRound(static_cast<qreal>(bounds.top())*pixelRatio),
+                  qRound(static_cast<qreal>(bounds.width())*pixelRatio),
+                  qRound(static_cast<qreal>(bounds.height())*pixelRatio));
+  const QPixmap panel = menuPanelPixmap(fspec, ispec, dev.size(), pixelRatio);
+  if (panel.isNull()) return false;
+  painter->drawPixmap(QRectF(static_cast<qreal>(dev.left())/pixelRatio,
+                             static_cast<qreal>(dev.top())/pixelRatio,
+                             static_cast<qreal>(panel.width())/pixelRatio,
+                             static_cast<qreal>(panel.height())/pixelRatio),
+                      panel, QRectF(panel.rect()));
+  return true;
+}
+
+void Style::drawMenuOutlineOverItem(QPainter *painter, const QRect &itemRect,
+                                    const QWidget *widget) const
+{
+  if (widget == nullptr || !itemRect.isValid()
+      || tspec_.menu_outline_width + tspec_.menu_inner_outline_width
+         <= static_cast<qreal>(0))
+  {
+    return;
+  }
+
+  /* The rectangle of the popup, in the coordinates of the painter, and the
+     popup itself, whose translucency decides how its panel is drawn. */
+  QRect popupRect;
+  const QWidget *popup = nullptr;
+  if (const QMenu *menu = qobject_cast<const QMenu*>(widget))
+  {
+    popup = menu;
+    popupRect = menu->rect();
+  }
+  else if (const QComboBox *combo = qobject_cast<const QComboBox*>(widget))
+  { /* The items of a combo popup are drawn by a delegate, on the viewport of
+       its view, and the widget that is given here is the combo box itself
+       (-> QComboMenuDelegate::paint). Its container is inset by its frame, so
+       that the outlines are inside the viewport. */
+    if (!tspec_.combo_menu) return;
+    QAbstractItemView *view = combo->view();
+    QWidget *vp = view ? view->viewport() : nullptr;
+    QWidget *container = view ? view->parentWidget() : nullptr;
+    if (vp == nullptr || container == nullptr
+        || !container->inherits("QComboBoxPrivateContainer"))
+    {
+      return;
+    }
+    popup = container;
+    popupRect = QRect(-vp->mapTo(container, QPoint(0,0)), container->size());
+  }
+  else return;
+  if (!popupRect.isValid()) return;
+
+  /* The outlines are drawn with a rendered shadow -- around the menu, which
+     leaves the space that "realMenuShadow_" reserves -- or with no shadow at
+     all, inside the whole rectangle. They aren't drawn with the SVG shadow
+     elements, which have their own borders (-> PE_PanelMenu). */
+  const bool hasShadow(!tspec_.shadowless_popup && !noComposite_
+                       && menuShadow_.count() == 4
+                       && translucentWidgets_.contains(popup)
+                       /* detached menus may come here (-> setSurfaceFormat) */
+                       && !popup->testAttribute(Qt::WA_X11NetWmWindowTypeMenu));
+  if (hasShadow && !renderedMenuShadow_) return;
+  QRect R = popupRect;
+  if (hasShadow)
+  {
+    const int depth = realMenuShadow_.at(0);
+    R = popupRect.marginsRemoved(QMargins(depth,depth,depth,depth));
+    if (!R.isValid()) return;
+  }
+
+  /* nothing to do if the item can't reach the outlines */
+  const int reach = static_cast<int>(tspec_.menu_outline_width
+                                     + tspec_.menu_inner_outline_width
+                                     + tspec_.menu_radius) + 1;
+  if (R.adjusted(reach,reach,-reach,-reach).contains(itemRect))
+    return;
+
+  painter->save();
+  painter->setClipRect(itemRect, Qt::IntersectClip);
+  if (hasShadow)
+  {
+    qreal pixelRatio = painter->device() ? painter->device()->devicePixelRatioF()
+                                         : qApp->devicePixelRatio();
+    pixelRatio = qMax(pixelRatio, static_cast<qreal>(1));
+    drawMenuOutline(painter,
+                    QRect(qRound(static_cast<qreal>(R.left())*pixelRatio),
+                          qRound(static_cast<qreal>(R.top())*pixelRatio),
+                          qRound(static_cast<qreal>(R.width())*pixelRatio),
+                          qRound(static_cast<qreal>(R.height())*pixelRatio)),
+                    pixelRatio, true);
+  }
+  else
+    drawMenuOutline(painter, R);
+  painter->restore();
 }
 
 void Style::renderSliderTick(QPainter *painter,

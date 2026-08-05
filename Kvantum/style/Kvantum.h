@@ -268,6 +268,10 @@ class Style : public QCommonStyle {
        one being drawn over its outermost ring. */
     void drawMenuOutline(QPainter *painter, const QRect &devBounds,
                          qreal pixelRatio, bool outward) const;
+    /* Draw the outlines again over a menu item that covers them, clipped to it,
+       so that the item can reach the borders of the menu. */
+    void drawMenuOutlineOverItem(QPainter *painter, const QRect &itemRect,
+                                 const QWidget *widget) const;
     /* Draw the highlight of a menu item and a menu separator without any SVG
        element, so that they can reach the borders of a menu with spread items
        and have a corner radius of their own. */
@@ -279,6 +283,11 @@ class Style : public QCommonStyle {
     /* Draw a menu (or combo popup) panel with a rendered shadow around it.
        The shadow occupies the margin that "realMenuShadow_" reserves. */
     void drawShadowedMenuPanel(QPainter *painter, const QRect &bounds) const;
+    /* Draw a menu panel that has no rendered shadow but should have the corner
+       radius of the theme. Returns false if there is no such radius. */
+    bool drawRoundedMenuPanel(QPainter *painter, const QRect &bounds,
+                              const frame_spec &fspec,
+                              const interior_spec &ispec) const;
 
     /* Generic method that draws an indicator. */
     bool renderIndicator(QPainter *painter,
@@ -554,6 +563,9 @@ class Style : public QCommonStyle {
     QList<qreal> menuShadow_;
     QList<int> realMenuShadow_;
     QList<qreal> tooltipShadow_;
+    /* Whether the menu shadow is rendered by Kvantum (-> getShadow), so that
+       the outlines are drawn without consulting the composite spec again. */
+    bool renderedMenuShadow_;
 
     /* This will be useful if we want to disable compositing under some DEs. */
     bool noComposite_;
