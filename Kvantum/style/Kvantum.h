@@ -253,21 +253,19 @@ class Style : public QCommonStyle {
                             int depth, qreal pixelRatio,
                             int *cornerSize = nullptr) const;
     /* Make the 9 tiles of the menu outlines, which are the bands between the
-       menu silhouette and its eroded or dilated copies. Also cached. */
+       menu silhouette and its eroded copies. Also cached. */
     QPixmap menuOutlineTiles(const frame_spec &fspec, const interior_spec &ispec,
-                             qreal pixelRatio, bool outward,
+                             qreal pixelRatio,
                              int *cornerSize = nullptr, int *padding = nullptr) const;
     /* Make a cached pixmap of the menu panel, of the given size in device
        pixels, so that its frame has no seams with a fractional scale factor. */
     QPixmap menuPanelPixmap(const frame_spec &fspec, const interior_spec &ispec,
                             const QSize &dev, qreal pixelRatio) const;
-    /* Draw the menu outlines inside the given menu rectangle (in logical
-       pixels), for menus that have no room around them. */
+    /* Draw the menu outlines inside the given menu rectangle, the outer one
+       being its outermost ring, in logical or in device pixels. */
     void drawMenuOutline(QPainter *painter, const QRect &bounds) const;
-    /* Draw them around the given menu background (in device pixels), the inner
-       one being drawn over its outermost ring. */
     void drawMenuOutline(QPainter *painter, const QRect &devBounds,
-                         qreal pixelRatio, bool outward) const;
+                         qreal pixelRatio) const;
     /* Draw the outlines again over a menu item that covers them, clipped to it,
        so that the item can reach the borders of the menu. */
     void drawMenuOutlineOverItem(QPainter *painter, const QRect &itemRect,

@@ -778,6 +778,9 @@ theme_spec ThemeConfig::getThemeSpec()
   v = getValue(KSL("General"),KSL("menu_separator_color"));
   if (!v.toString().isEmpty())
     r.menu_separator_color = v.toString();
+  v = getValue(KSL("General"),KSL("menu_background_color"));
+  if (!v.toString().isEmpty())
+    r.menu_background_color = v.toString();
 
   v = getValue(KSL("General"),KSL("menu_max_height"));
   if (v.isValid())

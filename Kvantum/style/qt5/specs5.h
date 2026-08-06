@@ -158,6 +158,9 @@ typedef struct {
   /* colors of a manually drawn menu-item highlight and menu separator; when
      they are absent, the SVG elements are used, as before */
   QString menu_highlight_color, menu_separator_color;
+  /* a plain background for the menu, drawn instead of its SVG element, whose
+     corners can't follow "menu_radius" */
+  QString menu_background_color;
   /* the corner radius and the margins of a manually drawn highlight */
   qreal menu_highlight_radius;
   int menu_highlight_hmargin, menu_highlight_vmargin;

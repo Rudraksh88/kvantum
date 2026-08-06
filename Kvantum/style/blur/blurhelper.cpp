@@ -176,6 +176,9 @@ bool BlurHelper::eventFilter (QObject* object, QEvent* event)
     case QEvent::Show:
     case QEvent::Hide:
     case QEvent::Resize:
+    /* the blurred region belongs to the surface, which may be
+       made anew -- as with the popups of Wayland */
+    case QEvent::PlatformSurface:
     /* the theme may change from
        Kvantum and to it again */
     case QEvent::StyleChange: {

@@ -587,16 +587,15 @@ menu_inner_outline_width          Real                The widths of the two menu
                                                       the menu, whatever its shape is, and they
                                                       aren't affected by "reduce_menu_opacity".
 
-                                                      The outer one is drawn around the menu and
-                                                      casts the shadow with it, so it takes a bit
-                                                      of the space that "menu_shadow_depth"
-                                                      reserves. The inner one is drawn over the
-                                                      menu, as its outermost ring, and their
-                                                      radii are concentric with its corners.
+                                                      Both of them are drawn inside the menu --
+                                                      the outer one being its outermost ring --
+                                                      so that they are the same with and without
+                                                      a shadow, which is cast around them and
+                                                      never covers them.
 
                                                       A menu item that is spread across the whole
-                                                      width reaches the border of the menu and so,
-                                                      goes under the inner outline, which is drawn
+                                                      width reaches the borders of the menu and
+                                                      so, goes under the outlines, which are drawn
                                                       again over it.
 
                                                       NOTE: They aren't drawn if the shadow comes
@@ -674,6 +673,20 @@ menu_item_vpadding                Integer             The space above and below 
                                                       menu that has icons), the check mark and
                                                       the submenu arrow, so that all items have
                                                       the same height.
+
+menu_background_color             #rrggbbaa           If it exists, the background of the menu is
+                                                      drawn by Kvantum -- as a plain rectangle
+                                                      with this color and with "menu_radius" --
+                                                      and not with the SVG elements of "Menu".
+                                                      Then, nothing has to follow the corners of
+                                                      an SVG element, which can't be rounded like
+                                                      the menu, and the shape of the menu is
+                                                      exactly what its shadow and outlines are
+                                                      made from.
+
+                                                      NOTE: As with the outlines, it isn't used
+                                                      with the SVG shadow elements
+                                                      ("menu-shadow-*").
 
 menu_separator_color              #rrggbbaa           If it exists, menu separators are drawn by
                                                       Kvantum -- as a line of one device pixel

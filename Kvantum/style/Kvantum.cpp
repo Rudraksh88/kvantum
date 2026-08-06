@@ -943,16 +943,25 @@ void Style::getShadow(const QString &widgetName, int thicknessH, int thicknessV)
 {
   if (widgetName == "Menu")
   {
+    const theme_spec tspec_now = settings_->getCompositeSpec();
     if (menuShadow_.count() == 4)
-      return;
+    { /* The shadow is computed once. However, if it was computed before
+         compositing was detected, it couldn't be the rendered one, although
+         the theme wants it; then, it is computed again. */
+      if (renderedMenuShadow_ || tspec_.shadowless_popup
+          || tspec_now.menu_shadow_radius <= 0)
+      {
+        return;
+      }
+    }
     if (tspec_.shadowless_popup)
     {
       menuShadow_ = {0,0,0,0};
       realMenuShadow_ = {0,0,0,0};
       setProperty("menu_shadow", QVariant::fromValue(realMenuShadow_));
+      if (blurHelper_) blurHelper_->setMenuShadow(menuShadow_);
       return; // otherwise, menus would be moved for a shadow that isn't drawn
     }
-    const theme_spec tspec_now = settings_->getCompositeSpec();
     if (tspec_now.menu_shadow_radius > 0)
     {
       /* The shadow is rendered by blurring the menu shape and so, it isn't
@@ -964,6 +973,7 @@ void Style::getShadow(const QString &widgetName, int thicknessH, int thicknessV)
       realMenuShadow_ = {d,d,d,d};
       renderedMenuShadow_ = true;
       setProperty("menu_shadow", QVariant::fromValue(realMenuShadow_));
+      if (blurHelper_) blurHelper_->setMenuShadow(menuShadow_);
       return;
     }
   }
@@ -1021,6 +1031,7 @@ void Style::getShadow(const QString &widgetName, int thicknessH, int thicknessV)
       menuShadow_[0] = menuShadow_[2] = static_cast<qreal>(thicknessH);
     }
     setProperty("menu_shadow", QVariant::fromValue(shadow));
+    if (blurHelper_) blurHelper_->setMenuShadow(menuShadow_);
   }
   else
     tooltipShadow_ = s;

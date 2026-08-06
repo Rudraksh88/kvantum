@@ -50,6 +50,13 @@ class BlurHelper: public QObject
 
     void registerWidget (QWidget*);
     void unregisterWidget (QWidget*);
+    /* The menu shadow may be known only after this helper is made, or may be
+       recomputed when compositing starts (-> Style::getShadow). */
+    void setMenuShadow (const QList<qreal> &menuS)
+    {
+      if (menuS.size() >= 4)
+        menuShadow_ = menuS;
+    }
     virtual bool eventFilter (QObject*, QEvent*);
 
   protected:
