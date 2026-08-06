@@ -1334,17 +1334,39 @@ bool Style::eventFilter(QObject *o, QEvent *e)
           {
             if (menu->menuAction() && parentMenu->activeAction())
             {
-              auto geom = menu->actionGeometry(menu->menuAction());
-              geom.setSize(parentMenu->size());
-              auto baseGeom = parentMenu->actionGeometry(parentMenu->activeAction());
-              geom.moveTop(baseGeom.top());
-              win->setProperty("_q_waylandPopupAnchorRect", geom.translated(DX, DY));
+              /* Anchor the submenu explicitly, instead of leaving its position to
+                 the default anchoring of Qt: its window is put at the top-right
+                 corner of the anchor rectangle (at its top-left corner with RTL),
+                 which is given in the coordinates of the parent surface.
 
-              // auto sideEdge = w->layoutDirection() == Qt::RightToLeft ? Qt::LeftEdge : Qt::RightEdge;
-              // Qt::Edges anchor = Qt::TopEdge | sideEdge;
-              // Qt::Edges gravity = Qt::BottomEdge | sideEdge;
-              // win->setProperty("_q_waylandPopupAnchor", QVariant::fromValue(anchor));
-              // win->setProperty("_q_waylandPopupGravity", QVariant::fromValue(gravity));
+                 The rectangle is made so that the *visible* top edge of the
+                 submenu is aligned with the item that opens it and its visible
+                 side edge overlaps the parent menu as much as "submenu_overlap"
+                 wants. The shadow margins are compensated because they belong to
+                 the surfaces and not to the menus. */
+              const bool rtl(w->layoutDirection() == Qt::RightToLeft);
+              const bool hasShadow(menuShadow_.count() == 4);
+              const int sl = hasShadow ? qRound(menuShadow_.at(0)) : 0;
+              const int st = hasShadow ? qRound(menuShadow_.at(1)) : 0;
+              const int sr = hasShadow ? qRound(menuShadow_.at(2)) : 0;
+              const QRect baseGeom = parentMenu->actionGeometry(parentMenu->activeAction());
+              QRect anchorRect(QPoint(0, baseGeom.top() - st), QSize(1,1));
+              if (rtl)
+              { // the anchor is the top-left corner and the submenu grows to the left
+                anchorRect.moveLeft(sl + tspec_.submenu_overlap + sr);
+              }
+              else
+              {
+                anchorRect.moveLeft(parentMenu->width() - sr
+                                    - tspec_.submenu_overlap - sl - 1);
+              }
+              win->setProperty("_q_waylandPopupAnchorRect", anchorRect);
+
+              const auto sideEdge = rtl ? Qt::LeftEdge : Qt::RightEdge;
+              const Qt::Edges anchor = Qt::TopEdge | sideEdge;
+              const Qt::Edges gravity = Qt::BottomEdge | sideEdge;
+              win->setProperty("_q_waylandPopupAnchor", QVariant::fromValue(anchor));
+              win->setProperty("_q_waylandPopupGravity", QVariant::fromValue(gravity));
 
               /* The enum is { none, slide_x, slide_y, flip_x, flip_y, resize_x, resize_y }.
                  Using slide_x instead of flip_x is requied because there is no way to know
