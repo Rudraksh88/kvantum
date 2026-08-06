@@ -924,6 +924,9 @@ bool Style::eventFilter(QObject *o, QEvent *e)
             dX += menuShadow_.at(2);
             if (parentMenu)
             {
+              /* align the first item of the submenu with the item that opens it,
+                 the space before it being the inset of the menu */
+              dY -= static_cast<qreal>(getMenuInset(true));
               if (parentMenuCorner.x() < g.left())
                 dX -= menuShadow_.at(2) + menuShadow_.at(0);
               else
@@ -1014,6 +1017,7 @@ bool Style::eventFilter(QObject *o, QEvent *e)
             dX -= menuShadow_.at(0); // left shadow
             if (parentMenu)
             {
+              dY -= static_cast<qreal>(getMenuInset(true)); // as with RTL
               if (parentMenuCorner.x() > g.left())
               { // there wasn't enough space to the right of the parent
                 dX += menuShadow_.at(0) + menuShadow_.at(2);

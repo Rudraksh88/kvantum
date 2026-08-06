@@ -1089,6 +1089,9 @@ bool Style::eventFilter(QObject *o, QEvent *e)
             dX += menuShadow_.at(2);
             if (parentMenu)
             {
+              /* align the first item of the submenu with the item that opens it,
+                 the space before it being the inset of the menu */
+              dY -= static_cast<qreal>(getMenuInset(true));
               if (isWaylandSubMenu)
               {
                 if (!parentMenu->testAttribute(Qt::WA_X11NetWmWindowTypeMenu))
@@ -1192,6 +1195,7 @@ bool Style::eventFilter(QObject *o, QEvent *e)
             dX -= menuShadow_.at(0); // left shadow
             if (parentMenu)
             {
+              dY -= static_cast<qreal>(getMenuInset(true)); // as with RTL
               if (isWaylandSubMenu)
               {
                 if (!parentMenu->testAttribute(Qt::WA_X11NetWmWindowTypeMenu))
@@ -1339,18 +1343,20 @@ bool Style::eventFilter(QObject *o, QEvent *e)
                  corner of the anchor rectangle (at its top-left corner with RTL),
                  which is given in the coordinates of the parent surface.
 
-                 The rectangle is made so that the *visible* top edge of the
-                 submenu is aligned with the item that opens it and its visible
-                 side edge overlaps the parent menu as much as "submenu_overlap"
-                 wants. The shadow margins are compensated because they belong to
-                 the surfaces and not to the menus. */
+                 The rectangle is made so that the first item of the submenu is
+                 aligned with the item that opens it and its visible side edge
+                 overlaps the parent menu as much as "submenu_overlap" wants. The
+                 shadow margins are compensated because they belong to the
+                 surfaces and not to the menus. */
               const bool rtl(w->layoutDirection() == Qt::RightToLeft);
               const bool hasShadow(menuShadow_.count() == 4);
               const int sl = hasShadow ? qRound(menuShadow_.at(0)) : 0;
               const int st = hasShadow ? qRound(menuShadow_.at(1)) : 0;
               const int sr = hasShadow ? qRound(menuShadow_.at(2)) : 0;
               const QRect baseGeom = parentMenu->actionGeometry(parentMenu->activeAction());
-              QRect anchorRect(QPoint(0, baseGeom.top() - st), QSize(1,1));
+              /* "DY" contains the top shadow and the inset of the menu, so that
+                 the first item of the submenu is aligned with this item */
+              QRect anchorRect(QPoint(0, baseGeom.top() + DY), QSize(1,1));
               if (rtl)
               { // the anchor is the top-left corner and the submenu grows to the left
                 anchorRect.moveLeft(sl + tspec_.submenu_overlap + sr);

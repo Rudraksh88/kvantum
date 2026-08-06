@@ -1113,9 +1113,9 @@ theme_spec ThemeConfig::getThemeSpec()
 
   v = getValue(KSL("General"),KSL("menu_blur_radius"));
   if (v.isValid())
-    r.menu_blur_radius = qMin(v.toInt(),10);
+    r.menu_blur_radius = qBound(0,v.toInt(),32);
   else /* the corners that are blurred are those of the menu */
-    r.menu_blur_radius = qMin(qRound(r.menu_radius),10);
+    r.menu_blur_radius = qBound(0,qRound(r.menu_radius),32);
 
   v = getValue(KSL("General"),KSL("tooltip_blur_radius"));
   if (v.isValid())

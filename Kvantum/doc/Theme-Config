@@ -523,9 +523,23 @@ submenu_overlap                   Integer             The horizontal overlap bet
 
 menu_shadow_depth                 Integer             The depth of the shadow menus cast, i.e.
                                                       the space that is reserved for it around
-                                                      the menu. A value of zero, its absence or
+                                                      the menu.
+
+                                                      A value of zero, its absence or
                                                       a false value for "composite" means no
                                                       shadow.
+
+                                                      WARNING: Under Wayland, that space is a
+                                                      part of the surface of the menu, and the
+                                                      compositor keeps the whole surface inside
+                                                      the screen. So, a menu near an edge of the
+                                                      screen is kept as far from it as the depth
+                                                      of its shadow. Only the window geometry of
+                                                      xdg-shell could exclude that space, and Qt
+                                                      sets it to the whole surface without giving
+                                                      a style any way of changing it. Under X11,
+                                                      the shadow falls outside the screen and the
+                                                      menu touches its edge.
 
                                                       Also, see "Theme-Making.pdf" →
                                                       Translucency and Shadow for Menus and
@@ -718,9 +732,15 @@ tooltip_shadow_depth              Integer             The depth of the shadow to
 menu_blur_radius
 tooltip_blur_radius               Integer             The corner radii for blurring translucent
                                                       menus and tooltips that have rounded
-                                                      corners. The maximum is 10. Without
+                                                      corners. The maximum is 32. Without
                                                       "menu_blur_radius", "menu_radius" is used;
                                                       "tooltip_blur_radius" defaults to 0.
+
+                                                      The blurred region is rounded by one pixel
+                                                      more, because its corners are quantized to
+                                                      whole pixels while those of the menu are
+                                                      antialiased, and the blurred background
+                                                      shouldn't poke out of them.
 
                                                       Usually, a value of 2 is enough for
                                                       preventing artifacts.

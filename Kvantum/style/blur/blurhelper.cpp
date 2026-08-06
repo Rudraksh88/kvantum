@@ -304,7 +304,11 @@ QRegion BlurHelper::blurRegion (QWidget* widget) const
 
   if (radius > 0)
   {
-    radius = qMin (radius, qMin (rect.width(), rect.height()) / 2);
+    /* The corners of the region are quantized to whole pixels, while those of
+       the menu are antialiased. So, one pixel is added to the radius, so that
+       the region stays inside the menu and the blurred background doesn't poke
+       out of its rounded corners. */
+    radius = qMin (radius + 1, qMin (rect.width(), rect.height()) / 2);
     QSize rSize (radius, radius);
     QRegion topLeft (QRect (rect.topLeft(), 2 * rSize), QRegion::Ellipse);
     QRegion topRight (QRect (rect.topLeft() + QPoint(rect.width() - 2 * radius, 0),
