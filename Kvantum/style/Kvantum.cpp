@@ -1047,6 +1047,54 @@ QWidget* Style::getParent(const QWidget *widget, int level) const
   return w;
 }
 
+/* KIO lists the applications that can open a file in an "Open With" submenu,
+   where their icons are what tells them apart at a glance. Those icons are
+   shown even when the theme has iconless menus -- but only inside the submenu:
+   the "Open with..." entries of the menu that owns it stay iconless. The answer
+   is remembered on the menu because it would be found again at every paint and
+   size calculation otherwise. */
+bool Style::menuHasAppIcons(const QWidget *widget) const
+{
+  const QMenu *menu = qobject_cast<const QMenu*>(widget);
+  if (menu == nullptr) return false;
+
+  static const char *appIconsProp = "_kv_app_icons";
+  const QVariant cached = menu->property(appIconsProp);
+  if (cached.isValid()) return cached.toBool();
+
+  /* The action that opens this menu is usually the menu's own action but, when
+     the menu was attached with QAction::setMenu(), it's another one. Either
+     way, a menu is a submenu exactly when its action belongs to a menu. */
+  const QAction *trigger = menu->menuAction();
+  bool isSubmenu = qobject_cast<QMenu*>(getParent(menu, 1)) != nullptr;
+  if (!isSubmenu && trigger != nullptr)
+  {
+    const auto objects = trigger->associatedObjects();
+    for (const QObject *object : objects)
+    {
+      if (qobject_cast<const QMenu*>(object))
+      {
+        isSubmenu = true;
+        break;
+      }
+    }
+  }
+
+  bool res = false;
+  if (isSubmenu)
+  {
+    QString title = trigger ? trigger->text() : QString();
+    if (title.isEmpty())
+      title = menu->title();
+    title.remove(QLatin1Char('&'));
+    title = title.trimmed();
+    res = title.startsWith(QLatin1String("Open With"), Qt::CaseInsensitive)
+          || title.startsWith(QLatin1String("Open Folder With"), Qt::CaseInsensitive);
+  }
+  const_cast<QMenu*>(menu)->setProperty(appIconsProp, res);
+  return res;
+}
+
 bool Style::isWidgetInactive(const QWidget *widget) const
 {
   if (tspec_.no_inactiveness) return false;
@@ -6004,7 +6052,9 @@ void Style::drawControl(QStyle::ControlElement element,
             checkSpace = iw + pixelMetric(PM_CheckBoxLabelSpacing);
           }
           int iconSpace = 0;
-          if (opt->icon.isNull() || hspec_.iconless_menu)
+          /* an "Open With" submenu keeps its application icons (-> CT_MenuItem) */
+          const bool iconlessMenu = hspec_.iconless_menu && !menuHasAppIcons(widget);
+          if (opt->icon.isNull() || iconlessMenu)
           {
             if (!txt.isEmpty())
             {
@@ -6013,7 +6063,7 @@ void Style::drawControl(QStyle::ControlElement element,
                        so we don't care about aligning its menu texts */
                     && combo == nullptr)
                    || widget == nullptr) // QML menus set maxIconWidth to 0, although they have icon
-                  && !hspec_.iconless_menu)
+                  && !iconlessMenu)
               {
                 iconSpace = smallIconSize + lspec.tispace;
               }
@@ -6078,10 +6128,26 @@ void Style::drawControl(QStyle::ControlElement element,
           }
           painter->restore();
 
-          /* shortcut, with a little paler color */
+          /* shortcut, with the disabled text color */
           if (!shortcutTxt.isEmpty())
           {
-            if (state == 1)
+            /* A shortcut is a hint, not a label. It gets the theme's disabled
+               text color in every state, so that shortcut hints, disabled
+               entries and the shortcuts of disabled entries are all equally
+               subdued. The state is left alone when there's no such color, in
+               which case the old, merely paler color is used below. */
+            QColor shortcutCol;
+            if (state != 0)
+              shortcutCol = getFromRGBA(cspec_.disabledTextColor);
+            if (shortcutCol.isValid())
+            {
+              const QString shortcutColName = getName(shortcutCol);
+              lspec.normalColor = lspec.normalInactiveColor = shortcutColName;
+              lspec.focusColor = lspec.focusInactiveColor = shortcutColName;
+              lspec.pressColor = lspec.pressInactiveColor = shortcutColName;
+              lspec.toggleColor = lspec.toggleInactiveColor = shortcutColName;
+            }
+            else if (state == 1)
             {
               QColor col;
               if (isInactive)
@@ -14639,6 +14705,10 @@ QSize Style::sizeFromContents(QStyle::ContentsType type,
           }
         }
 
+        /* an "Open With" submenu lists applications, whose icons are shown even
+           with iconless menus, so that its items need the icon column */
+        const bool iconlessMenu = hspec_.iconless_menu && !menuHasAppIcons(widget);
+
         if (opt->menuItemType == QStyleOptionMenuItem::Separator)
           s = QSize(contentsSize.width(), tspec_.menu_separator_height);
         else
@@ -14657,16 +14727,16 @@ QSize Style::sizeFromContents(QStyle::ContentsType type,
             }
           }
           s = sizeCalculated(f,fspec,lspec,sspec,txt,
-                             (opt->icon.isNull() || hspec_.iconless_menu) ? QSize() : iconSize);
+                             (opt->icon.isNull() || iconlessMenu) ? QSize() : iconSize);
           if (txt.isEmpty() && combo == nullptr)
           { // workaround for bad app codes that don't give the required info
             s.setWidth(qMax(s.width(), contentsSize.width()
                                        + fspec.left+fspec.right+lspec.left+lspec.right
-                                       + (!opt->icon.isNull() && !hspec_.iconless_menu && iconSize.width() > 0
+                                       + (!opt->icon.isNull() && !iconlessMenu && iconSize.width() > 0
                                             ? iconSize.width() + lspec.tispace : 0)));
             s.setHeight(qMax(s.height(), contentsSize.height()
                                          + fspec.top+fspec.bottom+lspec.top+lspec.bottom));
-            if (!opt->icon.isNull() && !hspec_.iconless_menu)
+            if (!opt->icon.isNull() && !iconlessMenu)
               s.setHeight(qMax(s.height(), iconSize.height()));
           }
           else
@@ -14677,7 +14747,7 @@ QSize Style::sizeFromContents(QStyle::ContentsType type,
 
         /* even when there's no icon, another menuitem may have icon
            and that isn't taken into account with sizeCalculated() */
-        if(opt->icon.isNull() && !hspec_.iconless_menu
+        if(opt->icon.isNull() && !iconlessMenu
            /* QML menus set maxIconWidth to 0, although they have icon */
            && (opt->maxIconWidth > 0 || widget == nullptr))
         {
@@ -14722,7 +14792,7 @@ QSize Style::sizeFromContents(QStyle::ContentsType type,
           int h = QFontMetrics(opt->font).height();
           /* as with the width, the icon column is taken into account whenever
              the menu has icons, so that the items have the same height */
-          if (!hspec_.iconless_menu
+          if (!iconlessMenu
               && (!opt->icon.isNull() || opt->maxIconWidth > 0 || widget == nullptr))
           {
             h = qMax(h, iconSize.height());

@@ -362,6 +362,9 @@ class Style : public QCommonStyle {
     }
 
     QWidget* getParent(const QWidget *widget, int level) const;
+    /* Whether this menu lists applications and so shows their icons
+       regardless of the "iconless_menu" hack. */
+    bool menuHasAppIcons(const QWidget *widget) const;
     bool enoughContrast(const QColor &col1, const QColor &col2) const;
     QColor overlayColor(const QColor &bgCol, const QColor &overlayCol) const;
 
