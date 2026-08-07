@@ -499,7 +499,7 @@ QPixmap Style::menuShadowTiles(const frame_spec &fspec, const interior_spec &isp
   /* NOTE: The address of this style object is a part of the key because
            QPixmapCache is shared by the whole app but a style object is
            made anew for each theme. */
-  const QString key = QString("kv_menu_shadow-%1-%2-%3-%4-%5-%6-%7-%8-%9")
+  const QString key = QString("kv_menu_shadow-%1-%2-%3-%4-%5-%6-%7-%8-%9-%10")
                       .arg(reinterpret_cast<quintptr>(this))
                       .arg(fspec.element).arg(ispec.element)
                       .arg(fDev).arg(depthDev).arg(radiusDev)
@@ -586,7 +586,7 @@ QPixmap Style::menuOutlineTiles(const frame_spec &fspec, const interior_spec &is
   if (cornerSize) *cornerSize = side;
   if (padding) *padding = pad;
 
-  const QString key = QString("kv_menu_outline-%1-%2-%3-%4-%5-%6-%7-%8")
+  const QString key = QString("kv_menu_outline-%1-%2-%3-%4-%5-%6-%7-%8-%9")
                       .arg(reinterpret_cast<quintptr>(this))
                       .arg(fspec.element).arg(ispec.element).arg(fDev)
                       .arg(e1).arg(e2)
