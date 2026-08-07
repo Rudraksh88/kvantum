@@ -1,0 +1,181 @@
+# Roadmap — menu rendering polish
+
+Follow-up work on the `menu-rendered-shadows` branch, after the rendered shadows,
+native outlines, manual highlights, corner radius and insets landed. Everything
+here is a finishing touch; the rendering itself is stable.
+
+Active theme while this was written: **Rancho** (`~/.config/Kvantum/Rancho/Rancho.kvconfig`),
+with `menu_radius=8`, `menu_shadow_depth=10`, `iconless_menu=true`.
+
+---
+
+## 1. Anti-aliased menu blur corners — code done, **not yet deployed**
+
+The blurred backdrop behind a menu had hard, stair-stepped corners while the menu
+itself was drawn antialiased.
+
+**Cause.** `BlurHelper::blurRegion()` rounds the menu's blur region itself, by
+uniting four `QRegion::Ellipse` corners — a region is quantized to whole pixels,
+so those corners can only ever be aliased. The compositor then did nothing to
+help: in better-blur-dx a menu satisfies `Window::hasTrustedBlurRegion()`
+(it requests blur, has no decoration and no caption), so `getEffectiveBorderRadius()`
+returns the window's own — null — radius, `shapeMask` stays 0 and the blur is
+composited through `drawCached()` with **no shader mask at all**. The region was
+the only thing shaping the corner.
+
+**Fix.** Let the compositor own the menu corner and mask it with the effect's
+existing coverage-based AA, the way the dock plate and its pointed tooltips
+already are.
+
+Why not the other routes:
+- `WindowOverrides` can't reach menus — `overrideMatchesWindow()` only matches
+  `resourceClass`/`resourceName`, and a menu carries its application's class, so
+  an entry would hit the app's main window too. Dock and tooltip use hardcoded
+  window detection for the same reason.
+- The radius can't be handed over from the client. There's no Wayland protocol
+  for it, and `window()->borderRadius()` is only ever set by decorations. So it
+  is configured, and deriving it from the region instead was rejected: the region
+  is integer-quantized *and* carries Kvantum's deliberate `radius + 1` safety
+  margin, which would show as ~1px of blur lead at every corner.
+
+### Changes in `~/Desktop/kwin-effects-better-blur-dx-2.2.0` (branch `feat/settings-ui-latest`)
+
+| File | Change |
+|---|---|
+| `src/blur.kcfg` | new `MenuRadius` (Double, 0.0) and `MenuSquircle` (Bool, false) |
+| `src/window_manager.hpp` | `m_menuRadius`, `m_menuSquircle`; `usesMenuMask()`, `menuRadius()`, `menuSquircle()` |
+| `src/window_manager.cpp` | reads both keys in `reconfigure`; `usesMenuMask()` reuses `Window::isMenu()` (plus `isComboBox()`), gated on `MenuRadius > 0` |
+| `src/blur.cpp` | in `blur()`: new `menuMask` flag feeding `shapeMask`; inside `drawFinalCached` the mask box comes from `blurRegion(w).boundingRect()` for menus, and the radius is **not** rounded to whole device pixels |
+
+**A Wayland menu has no window type.** It's an `xdg_popup`, so `isPopupMenu()`,
+`isDropdownMenu()` and `isComboBox()` are all false and only `isPopupWindow()`
+answers for it. That's exactly why `BBDX::Window::isMenu()` (`src/window.cpp:740`)
+ORs the four together, and `usesMenuMask()` reuses it through `findWindow()`
+rather than testing window types itself. A first attempt that matched only the
+three X11 types detected nothing on Wayland: no mask was applied, and since the
+style had already stopped rounding the region, menus came out with *square* blur
+corners. If menu detection ever looks wrong again, this is the first thing to
+check.
+
+Two further details worth keeping:
+- The mask box is the **blur region**, not `frameGeometry()`. A menu reserves the
+  room for its shadow inside its own surface, so the frame is larger than the
+  menu one sees; the blur region already excludes that margin, so this needs no
+  extra inset config (unlike `PlateMaskInset`).
+- `MenuRadius` is scaled by the viewport but deliberately not `.rounded()`. It is
+  the exact radius the style painted with, and the mask is antialiased anyway, so
+  rounding would only misplace the corner at fractional scale factors.
+
+`MenuSquircle` defaults to **false** on purpose: `cutMenuCorners()`
+(`Kvantum/style/rendering.cpp:137`) uses `QPainterPath::addRoundedRect`, i.e.
+circular corners. The squircle (superellipse, exponent 3.1) matches the dock, not
+the menu — turning it on only makes sense if the menu geometry is switched to a
+superellipse too, which would mean changing `cutMenuCorners` and thereby the
+panel, outline and shadow tiles together.
+
+### Remaining steps (not done — needs sudo and a live check)
+
+```sh
+cd ~/Desktop/kwin-effects-better-blur-dx-2.2.0/build && sudo cmake --install .
+```
+
+then both of:
+
+1. `~/.config/Kvantum/Rancho/Rancho.kvconfig`, under `[General]`: `menu_blur_radius=0`
+   — the style must stop rounding the region, or its quantized corners clip the
+   mask and nothing changes.
+2. `kwinrc`, `[Effect-better-blur-dx]`: `MenuRadius=8` (must equal `menu_radius`).
+
+Order between the two doesn't matter; only the end state does. Applying either
+one alone leaves menus square-cornered in the meantime.
+
+Reload the effect without logging out:
+
+```sh
+qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect better_blur_dx
+qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect   better_blur_dx
+```
+
+Not exposed in the effect's KCM — same as `SquircleExponent` and `PlateMaskInset`,
+which are config-only by design.
+
+---
+
+## 2. Application icons in "Open With" submenus — done
+
+With `iconless_menu=true` the app icons vanished from KIO's "Open With" /
+"Open Folder With" submenus, where the icon is what tells the applications apart.
+They are shown again there, while the "Open with…" entries of the menu that owns
+the submenu stay iconless.
+
+`Style::menuHasAppIcons()` (`Kvantum/style/Kvantum.cpp`, above `isWidgetInactive`)
+answers it, and `CE_MenuItem` and `CT_MenuItem` both use a local `iconlessMenu`
+instead of `hspec_.iconless_menu` — the size path matters as much as the paint
+path, or the icon column wouldn't be reserved.
+
+A menu counts as a submenu when its parent widget is a `QMenu` **or** its
+triggering action belongs to one (`associatedObjects()` on Qt 6,
+`associatedWidgets()` on Qt 5) — the second test covers menus attached with
+`QAction::setMenu()`, where `menuAction()` is not the visible action. The result
+is cached on the menu as `_kv_app_icons`.
+
+**Known limit:** the title match is on the English `"Open With"` / `"Open Folder
+With"` (accelerator `&` stripped, case-insensitive prefix). KIO has no
+objectName, no public tag and no locale-independent marker on that submenu — the
+only stable identity is `KService` data on the child actions, which the style
+can't link against. Under a non-English locale the feature simply doesn't fire
+and menus stay iconless, i.e. it degrades to the old behaviour. If that ever
+matters, the cheapest fix is a theme key listing extra titles.
+
+---
+
+## 3. `QString::arg` journal spam — done
+
+```
+QString::arg: Argument missing: "kv_menu_outline-94218650663024-menu-menu-12-1-2-2415919104-553648127", 1.5
+```
+
+`menuShadowTiles()` chained 10 `.arg()` calls onto a format string with 9 place
+markers, and `menuOutlineTiles()` 9 onto 8, so `pixelRatio` was dropped from both
+cache keys and warned on every menu paint. Added the missing `%10` / `%9`
+(`Kvantum/style/rendering.cpp` and `qt5/rendering5.cpp`).
+
+`pixelRatio` does belong in those keys: `menuShapeMask()` uses it directly for
+`cutMenuCorners`, so it is not fully captured by the already-encoded device-pixel
+integers. `menuPanelPixmap()` was checked and is correct.
+
+---
+
+## 4. Shortcut hints use the disabled text colour — done
+
+Shortcut hints (`Ctrl+F5`, `F2`, …) were the label colour at 80% alpha, which read
+as too bright. They now take `disabled.text.color` from the theme in every state,
+so hints, disabled entries and the hints of disabled entries share one colour
+(`Kvantum/style/Kvantum.cpp` and `qt5/Kvantum5.cpp`, `CE_MenuItem`).
+
+Disabled items (`state == 0`) are left on their existing path, and when the theme
+sets no `disabled.text.color` the old 80%-alpha behaviour is kept as a fallback.
+
+**Watch for:** on a highlighted item the background is the highlight colour, and
+`disabled.text.color` (a mid grey in most themes) can be low-contrast there. If
+that reads badly, give state 2 (focus) its own treatment.
+
+Not ported to `qt4/Kvantum4.cpp`: its `CE_MenuItem` has a different structure, no
+paler-shortcut logic to begin with, and the Qt4 build isn't configured here, so
+the change couldn't be verified.
+
+---
+
+## Notes for whoever picks this up
+
+- The style sources are **duplicated by hand**: every change to
+  `Kvantum/style/*.cpp|h` needs the same change in `Kvantum/style/qt5/*5.cpp|h`.
+  The Qt5 copy uses older spellings (`QLatin1String` for `KL1`, `QStringLiteral`
+  for `KSL`, `associatedWidgets()` for `associatedObjects()`).
+- Only Qt6 is configured in `build/`, so the Qt5 twin is never compiled here — a
+  green build does not prove the Qt5 copy is correct.
+- Build the style with `cmake --build build -j$(nproc)`.
+- Menu popups can't be screenshotted on this machine; use the offscreen
+  `QMenu`/`QComboBox` grab harness instead.
+- `menu_shadow_depth` reserving its space inside the menu surface is a settled
+  dead end under Wayland — don't re-investigate.
