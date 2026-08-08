@@ -206,6 +206,45 @@ after that region, so the shadow margin reserved inside the surface is handled.
 
 ---
 
+## 7. A pointing arrow for the dock's menu — tried and dropped
+
+The dock's tooltips and its task thumbnail popup have a macOS-style arrow, and
+the right-click menu was the last surface without one. It was built and it
+worked: new `menu_arrow_height` / `menu_arrow_half_width` / `menu_arrow_shoulder`
+/ `menu_arrow_tip_radius` keys, the arrow in the silhouette so the background,
+both outlines and the rendered shadow all followed it, and full-size untiled
+shadow and outline renderers, because a 9-slice middle stretches and an arrow
+sits at one position on one edge. It was reverted on 2026-08-08 -- not because
+it looked wrong, but because of what it cost to keep.
+
+What made it not worth it, in order:
+
+- **Scoping needed a duplicated theme.** Kvantum's `inherits` is section-level
+  within one config; there is no theme-to-theme inheritance. Restricting the
+  arrow to the dock through `[Applications]` therefore means a full copy of the
+  theme that has to track every later edit of the original.
+- **The geometry lives in two places.** The style paints the arrow and the
+  effect masks the blur to it, from `PointedTooltip*` in `kwinrc` -- the same
+  four numbers, kept equal by hand, in the same units, both scaled by the device
+  pixel ratio.
+- **A centred arrow looks fake, and there is no channel for a real one.** The
+  menu is centred on the icon but clamped 4px from the screen edges, so the
+  arrow drifts off the outermost icons. The style can paint it anywhere, but the
+  effect needs the same x, and `WindowOverrides` is static config -- there is no
+  per-window protocol for it.
+
+**If it is ever picked up again, solve the channel first**, because everything
+else was tractable. The promising route is for the effect to *derive* the arrow
+centre from the blur region the style already publishes -- read it off the
+region's bottom rows and feed the shader a new uniform (`tooltipStyle.z`/`.w`
+are free) -- so nothing has to be sent and the two sides can't drift. Two other
+things learned the hard way: gating per menu rather than per app means threading
+the widget through `getMenuInset()`/`getExtraMenuInset()`, which take none
+today; and the arrow's space belongs in those insets, not in `getMenuMargin()`,
+which is a single number for both ends and would pad the top too.
+
+---
+
 ## Notes for whoever picks this up
 
 - The style sources are **duplicated by hand**: every change to
