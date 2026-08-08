@@ -1010,6 +1010,10 @@ void Style::polish(QWidget *widget)
          first and last items would lose the space that they have in menus. */
       if (widget->inherits("QComboBoxPrivateContainer"))
       {
+        /* A combo popup was never watched, although the event filter has cases
+           for it. It is watched now, so that it doesn't keep an item
+           highlighted once the cursor has left it (-> QEvent::Leave). */
+        widget->installEventFilter(this);
         if (QLayout *cl = widget->layout())
         {
           int extraTop = getExtraMenuInset(true);

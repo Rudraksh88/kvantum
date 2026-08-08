@@ -1614,6 +1614,23 @@ bool Style::eventFilter(QObject *o, QEvent *e)
     }
     break;*/
 
+  case QEvent::Leave:
+    /* Qt makes the item under the cursor the current one of a combo popup and
+       leaves it selected when the cursor goes away, so that the popup keeps a
+       highlighted item while the pointer is elsewhere -- a menu unhighlights
+       its action instead. Only the selection is cleared here, the current index
+       being what the keyboard starts from and what is activated on clicking;
+       a mouse move or an arrow key highlights an item again. */
+    if (w && w->inherits("QComboBoxPrivateContainer"))
+    {
+      if (QAbstractItemView *view = w->findChild<QAbstractItemView*>())
+      {
+        if (QItemSelectionModel *sm = view->selectionModel())
+          sm->clearSelection();
+      }
+    }
+    break;
+
   case QEvent::Hide:
     if (w)
     {
