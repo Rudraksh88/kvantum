@@ -166,6 +166,46 @@ the change couldn't be verified.
 
 ---
 
+## 5. Combo popup nits — two done, one settled as not ours
+
+**The popup kept an item highlighted after the cursor left it** — done. Qt makes
+the item under the cursor the *current* one and leaves it selected; a menu
+unhighlights instead. The selection is now cleared on `QEvent::Leave`, the
+current index untouched.
+
+Worth knowing: the combo popup was **never watched by the style**. `polish()`
+only ever installed the event filter on `QMenu`, so every
+`QComboBoxPrivateContainer` branch in `eventFilter()` was dead code — including
+the Qt ≥ 6.11 Wayland constraint adjustment for combo menus, which had therefore
+never been applied. Installing the filter revives those too.
+
+**Scroll arrows on a 2-item popup with room to spare** — not a Kvantum bug,
+don't chase it again. `combo_menu=true` makes `SH_ComboBox_Popup` true, which
+puts Qt on the path where it places the popup relative to the screen and shows
+its top/bottom arrows when it decides the list doesn't fit. Inside System
+Settings' QML host, a widget KCM's combo reports a screen rect that makes Qt
+clamp needlessly. Verified with a standalone probe using the same widgets as the
+Better Blur DX KCM — bare, with the KCM's root stylesheet, and with its
+`setFixedWidth`, at scale 1.0/1.25/1.5/2.0: every case gave a correct popup with
+the arrows hidden and a scrollbar with no range. So neither the stylesheet nor
+the fixed width is involved. Plain widget apps (Dolphin, KWrite, Kvantum Manager
+and Preview) are all fine. `combo_menu=false` would dodge it at the cost of every
+combo popup's appearance.
+
+---
+
+## 6. The dock's own menu — done
+
+`~/dev/svelte-dock`'s right-click menu is a Qt + LayerShellQt *regular* window
+(app_id `surfboard-menu`), not an `xdg_popup`, so no window type answers for it
+and its blurred corners stayed square while its real-popup submenus were already
+right. The effect matches it by resource class now, as it does the plate and the
+tooltip. **Nothing in the dock had to change** — its class is already distinct
+from `surfboard-plate`, Kvantum sets its blur region, and the mask is shaped
+after that region, so the shadow margin reserved inside the surface is handled.
+
+---
+
 ## Notes for whoever picks this up
 
 - The style sources are **duplicated by hand**: every change to
