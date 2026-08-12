@@ -312,8 +312,16 @@ class Style : public QCommonStyle {
                      const QPixmap &px = QPixmap(), // should have the correct size with HDPI
                      QSize iconSize = QSize(0,0),
                      const Qt::ToolButtonStyle tialign = Qt::ToolButtonTextBesideIcon, // relative positions of text and icon
-                     bool centerLoneIcon = true // centered icon with empty text?
+                     bool centerLoneIcon = true, // centered icon with empty text?
+                     bool vibrant = false // add the text to its surface (see drawVibrantText)
                     ) const;
+
+    /* Draws a text that adds itself to what is under it instead of covering it,
+       as macOS does over a frosted surface (see "menu_vibrancy"). */
+    void drawVibrantText(QPainter *painter, const QRect &rect, int talign,
+                         const QString &text, const QColor &color) const;
+    /* The same, for a solid rectangle -- a menu separator. */
+    void drawVibrantFill(QPainter *painter, const QRectF &rect, const QColor &color) const;
 
     /* Draws a focus rectangle. */
     void drawFocusRect(QPainter *painter, const QRect &rect, const QString &element) const;

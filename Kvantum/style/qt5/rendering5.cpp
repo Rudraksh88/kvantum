@@ -750,6 +750,113 @@ void Style::drawMenuHighlight(QPainter *painter, const QRect &bounds,
   painter->restore();
 }
 
+/* The factor by which a channel of a vibrant text or line is pushed, in the
+   premultiplied layer that is added to the surface under it. This is the
+   brightness/contrast stage of QtQuick's MultiEffect --
+     rgb = (rgb - 0.5a)(1 + contrast) + 0.5a + brightness*a
+   with the saturation of the recipe left at zero -- solved for a channel whose
+   premultiplied value is c*a, which leaves a factor of the color alone. The
+   result is deliberately allowed to pass the alpha: a channel above its own
+   alpha adds light to what is under it while hiding almost none of it, which is
+   what lets a frosted surface show through the letters. Nothing of that surface
+   has to be read, so a blur that only the compositor knows about still tints
+   the text. */
+static inline qreal vibrancyFactor(qreal c, qreal brightness, qreal contrast)
+{
+  return (c - static_cast<qreal>(0.5)) * (static_cast<qreal>(1) + contrast)
+         + static_cast<qreal>(0.5) + brightness;
+}
+
+/* Pushes the channels of a premultiplied layer past their alpha, in place. */
+static void pushChannels(QImage &layer, const QColor &color,
+                         qreal brightness, qreal contrast)
+{
+  const qreal fr = vibrancyFactor(color.redF(), brightness, contrast);
+  const qreal fg = vibrancyFactor(color.greenF(), brightness, contrast);
+  const qreal fb = vibrancyFactor(color.blueF(), brightness, contrast);
+  for (int y = 0; y < layer.height(); ++y)
+  {
+    QRgb *line = reinterpret_cast<QRgb*>(layer.scanLine(y));
+    for (int x = 0; x < layer.width(); ++x)
+    {
+      const int a = qAlpha(line[x]);
+      if (a == 0) continue;
+      line[x] = qRgba(qBound(0, qRound(static_cast<qreal>(a)*fr), 255),
+                      qBound(0, qRound(static_cast<qreal>(a)*fg), 255),
+                      qBound(0, qRound(static_cast<qreal>(a)*fb), 255),
+                      a);
+    }
+  }
+}
+
+/* Adds a layer to what is already painted. The composition mode isn't the
+   default one on purpose: the raster engine adds a premultiplied source to its
+   destination without checking that a channel stays under its own alpha, so
+   that a source-over of such a layer overflows a channel into the next one as
+   soon as the background is light (a background of 250 comes out at 92 instead
+   of being clamped). Plus saturates, and is the operation that is meant here. */
+static void addLayer(QPainter *painter, const QRectF &rect, const QImage &layer)
+{
+  painter->save();
+  painter->setCompositionMode(QPainter::CompositionMode_Plus);
+  painter->setRenderHint(QPainter::SmoothPixmapTransform, false);
+  painter->drawImage(rect, layer, QRectF(QPointF(0,0), QSizeF(layer.size())));
+  painter->restore();
+}
+
+void Style::drawVibrantText(QPainter *painter, const QRect &rect, int talign,
+                            const QString &text, const QColor &color) const
+{
+  if (text.isEmpty() || !rect.isValid() || !color.isValid()) return;
+
+  qreal pixelRatio = painter->device() ? painter->device()->devicePixelRatioF()
+                                       : qApp->devicePixelRatio();
+  pixelRatio = qMax(pixelRatio, static_cast<qreal>(1));
+
+  /* rounded up, so that a fractional ratio can't cut a glyph off */
+  QImage layer(static_cast<int>(static_cast<qreal>(rect.width())*pixelRatio
+                                + static_cast<qreal>(0.999)),
+               static_cast<int>(static_cast<qreal>(rect.height())*pixelRatio
+                                + static_cast<qreal>(0.999)),
+               QImage::Format_ARGB32_Premultiplied);
+  if (layer.isNull()) return;
+  layer.setDevicePixelRatio(pixelRatio);
+  layer.fill(Qt::transparent);
+  {
+    QPainter p(&layer);
+    p.setFont(painter->font());
+    p.setRenderHint(QPainter::TextAntialiasing,
+                    painter->testRenderHint(QPainter::TextAntialiasing));
+    QColor pen(color);
+    /* The glyphs are laid down at the configured alpha, scaled by the alpha of
+       the color itself, so that a color a theme made translucent stays so. The
+       coverage of antialiasing scales it again, per pixel, which is why the
+       channels are pushed afterwards rather than by naming a brighter color. */
+    pen.setAlpha(qRound(static_cast<qreal>(tspec_.menu_vibrancy_alpha)
+                        * color.alphaF()));
+    p.setPen(pen);
+    p.drawText(QRect(0, 0, rect.width(), rect.height()), talign, text);
+  }
+  pushChannels(layer, color,
+               tspec_.menu_vibrancy_brightness, tspec_.menu_vibrancy_contrast);
+  addLayer(painter, rect, layer);
+}
+
+void Style::drawVibrantFill(QPainter *painter, const QRectF &rect,
+                            const QColor &color) const
+{
+  if (!rect.isValid() || !color.isValid()) return;
+
+  const int a = qRound(static_cast<qreal>(tspec_.menu_vibrancy_alpha)
+                       * color.alphaF());
+  if (a <= 0) return;
+  QImage layer(1, 1, QImage::Format_ARGB32_Premultiplied);
+  layer.fill(qRgba(0, 0, 0, a)); // only the alpha matters; the channels follow
+  pushChannels(layer, color,
+               tspec_.menu_vibrancy_brightness, tspec_.menu_vibrancy_contrast);
+  addLayer(painter, rect, layer);
+}
+
 void Style::drawMenuSeparator(QPainter *painter, const QRect &bounds,
                               const QColor &color) const
 {
@@ -759,14 +866,24 @@ void Style::drawMenuSeparator(QPainter *painter, const QRect &bounds,
                                        : qApp->devicePixelRatio();
   pixelRatio = qMax(pixelRatio, static_cast<qreal>(1));
 
-  /* a line of one device pixel, at the middle of the given rectangle */
-  const qreal thickness = static_cast<qreal>(1)/pixelRatio;
-  const qreal y = snapToDevice(static_cast<qreal>(bounds.top())
-                                 + static_cast<qreal>(bounds.height())/static_cast<qreal>(2),
-                               pixelRatio);
+  const qreal mid = static_cast<qreal>(bounds.top())
+                    + static_cast<qreal>(bounds.height())/static_cast<qreal>(2);
+  /* a line of one device pixel, at the middle of the given rectangle, unless
+     the theme asked for a thickness -- which is centered on that middle */
+  qreal thickness = static_cast<qreal>(1)/pixelRatio;
+  qreal y = snapToDevice(mid, pixelRatio);
+  if (tspec_.menu_separator_thickness > static_cast<qreal>(0))
+  {
+    thickness = qMax(tspec_.menu_separator_thickness, thickness);
+    y = snapToDevice(mid - thickness/static_cast<qreal>(2), pixelRatio);
+  }
   const qreal x = snapToDevice(bounds.left(), pixelRatio);
   const qreal w = snapToDevice(bounds.left() + bounds.width(), pixelRatio) - x;
-  painter->fillRect(QRectF(x, y, w, thickness), color);
+  const QRectF line(x, y, w, thickness);
+  if (tspec_.menu_vibrancy)
+    drawVibrantFill(painter, line, color);
+  else
+    painter->fillRect(line, color);
 }
 
 void Style::drawMenuOutline(QPainter *painter, const QRect &bounds) const
@@ -1690,7 +1807,8 @@ void Style::renderLabel(
                         const QPixmap &px,
                         QSize iconSize,
                         const Qt::ToolButtonStyle tialign, // relative positions of text and icon
-                        bool centerLoneIcon // centered icon with empty text?
+                        bool centerLoneIcon, // centered icon with empty text?
+                        bool vibrant // add the text to its surface?
                        ) const
 {
   // compute text and icon rect
@@ -1902,6 +2020,17 @@ void Style::renderLabel(
                                                       : QPalette::Active,
                                            textRole);
 
+      if (vibrant)
+      { // a text that adds itself has no use for a shadow under it
+        drawVibrantText(painter,rtext,talign,text,txtCol);
+        if (lspec.boldFont)
+          painter->restore();
+        if (lspec.italicFont)
+          painter->restore();
+        painter->restore();
+        return;
+      }
+
       if (lspec.hasShadow)
       {
         QColor shadowColor;
@@ -1956,13 +2085,18 @@ void Style::renderLabel(
                      && ((option->state & State_Sunken) || !(option->state & State_Selected))))
              && enoughContrast(normalColor, option->palette.color(QPalette::Text)))
     {
-      painter->save();
       normalColor.setAlpha(102); // 0.4 * normalColor.alpha()
-      painter->setOpacity(normalColor.alphaF());
-      normalColor.setAlpha(255);
-      painter->setPen(normalColor);
-      painter->drawText(rtext,talign,text);
-      painter->restore();
+      if (vibrant)
+        drawVibrantText(painter,rtext,talign,text,normalColor);
+      else
+      {
+        painter->save();
+        painter->setOpacity(normalColor.alphaF());
+        normalColor.setAlpha(255);
+        painter->setPen(normalColor);
+        painter->drawText(rtext,talign,text);
+        painter->restore();
+      }
       if (lspec.boldFont)
         painter->restore();
       if (lspec.italicFont)
@@ -1971,13 +2105,25 @@ void Style::renderLabel(
       return;
     }
 
-    QCommonStyle::drawItemText(painter,
-                               rtext,
-                               talign,
-                               option->palette,
-                               state == 0 ? false: true,
-                               text,
-                               textRole);
+    if (vibrant)
+    {
+      drawVibrantText(painter,rtext,talign,text,
+                      option->palette.color(state == 0
+                                              ? QPalette::Disabled
+                                              : (isInactive ? QPalette::Inactive
+                                                            : QPalette::Active),
+                                            textRole));
+    }
+    else
+    {
+      QCommonStyle::drawItemText(painter,
+                                 rtext,
+                                 talign,
+                                 option->palette,
+                                 state == 0 ? false: true,
+                                 text,
+                                 textRole);
+    }
 
     if (lspec.boldFont)
       painter->restore();

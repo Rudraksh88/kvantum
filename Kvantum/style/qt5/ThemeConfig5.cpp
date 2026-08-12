@@ -790,6 +790,21 @@ theme_spec ThemeConfig::getThemeSpec()
   v = getValue(KSL("General"),KSL("menu_shortcut_spacing"));
   r.menu_shortcut_spacing = qBound(static_cast<qreal>(0),v.toReal(),static_cast<qreal>(16));
 
+  v = getValue(KSL("General"),KSL("menu_vibrancy"));
+  r.menu_vibrancy = v.toBool();
+  v = getValue(KSL("General"),KSL("menu_vibrancy_alpha"));
+  if (v.isValid())
+    r.menu_vibrancy_alpha = qBound(0,v.toInt(),255);
+  v = getValue(KSL("General"),KSL("menu_vibrancy_brightness"));
+  if (v.isValid())
+    r.menu_vibrancy_brightness = qBound(static_cast<qreal>(-16),v.toReal(),static_cast<qreal>(16));
+  v = getValue(KSL("General"),KSL("menu_vibrancy_contrast"));
+  if (v.isValid())
+    r.menu_vibrancy_contrast = qBound(static_cast<qreal>(-1),v.toReal(),static_cast<qreal>(16));
+
+  v = getValue(KSL("General"),KSL("menu_separator_thickness"));
+  r.menu_separator_thickness = qBound(static_cast<qreal>(0),v.toReal(),static_cast<qreal>(8));
+
   v = getValue(KSL("General"),KSL("menu_max_height"));
   if (v.isValid())
   {

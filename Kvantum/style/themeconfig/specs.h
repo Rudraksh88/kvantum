@@ -185,6 +185,22 @@ typedef struct {
      never splits a key name like "F12", and is made of space characters, so
      that it is rounded to a whole number of them */
   qreal menu_shortcut_spacing;
+  /* Should the hint texts of a menu -- the shortcuts, the entries that are
+     disabled and the separators -- be drawn as macOS draws them over a frosted
+     surface? Such a text is painted into a premultiplied layer whose color
+     channels are pushed past its alpha and then added to what is under it, so
+     that it brightens the surface and lets its tint through the letters,
+     instead of turning grey as plain translucency does. Nothing of the surface
+     is read for that, so it works over a blur that only the compositor knows.
+     The three numbers are those of QtQuick's MultiEffect, so that a value found
+     there can be copied here: the alpha at which the glyphs are laid down, and
+     the brightness and contrast that push their channels afterwards. */
+  bool menu_vibrancy;
+  int menu_vibrancy_alpha;
+  qreal menu_vibrancy_brightness, menu_vibrancy_contrast;
+  /* the thickness of a manually drawn menu separator, in pixels; zero means a
+     single device pixel, as before */
+  qreal menu_separator_thickness;
   /* the maximum height of a menu, as a percentage of the available height of
      its screen; beyond it, the menu is scrollable (if "scrollable_menu" is
      true). Zero means the whole screen, as before. */
@@ -580,6 +596,11 @@ static inline void default_theme_spec(theme_spec &tspec) {
   tspec.menu_shortcut_symbols = false;
   tspec.menu_shortcut_color = QString();
   tspec.menu_shortcut_spacing = static_cast<qreal>(0);
+  tspec.menu_vibrancy = false;
+  tspec.menu_vibrancy_alpha = 8;
+  tspec.menu_vibrancy_brightness = static_cast<qreal>(8.8);
+  tspec.menu_vibrancy_contrast = static_cast<qreal>(7);
+  tspec.menu_separator_thickness = static_cast<qreal>(0);
   tspec.menu_max_height = 0;
   tspec.menu_separator_height = 10;
   tspec.menu_blur_radius = 0;

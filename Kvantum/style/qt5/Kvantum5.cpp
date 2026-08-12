@@ -5931,8 +5931,29 @@ void Style::drawControl(QStyle::ControlElement element,
              its own transparent margins. So, it can also be drawn here. */
           const QColor sepCol = getFromRGBA(tspec_.menu_separator_color);
           if (sepCol.isValid())
-          { // it reaches the borders of the menu, unlike the SVG element
-            drawMenuSeparator(painter,option->rect,sepCol);
+          {
+            /* When the items are spread, it reaches the borders of the menu, as
+               the SVG element can't. Otherwise it is aligned with the contents
+               of an item -- from 2px before the column an item starts with (its
+               check mark, its icon or its text, whichever comes first) to 2px
+               after the end of its shortcut hint -- so that it separates the
+               list instead of cutting the menu in two. */
+            QRect sepRect = option->rect;
+            if (!tspec_.spread_menuitems)
+            {
+              const QRect cr = labelRect(option->rect,fspec,lspec);
+              if (cr.isValid())
+              {
+                const int l = qMax(option->rect.left(), cr.left()-2);
+                const int r = qMin(option->rect.right(), cr.right()+2);
+                if (l < r)
+                {
+                  sepRect.setLeft(l);
+                  sepRect.setRight(r);
+                }
+              }
+            }
+            drawMenuSeparator(painter,sepRect,sepCol);
             drawMenuOutlineOverItem(painter,option->rect,widget);
           }
           else
@@ -6137,7 +6158,11 @@ void Style::drawControl(QStyle::ControlElement element,
                         state,
                         isInactive,
                         px,
-                        iconSize);
+                        iconSize,
+                        Qt::ToolButtonTextBesideIcon,
+                        true,
+                        /* a disabled entry is a hint too (the icon isn't) */
+                        state == 0 && tspec_.menu_vibrancy);
           }
           painter->restore();
 
@@ -6221,7 +6246,12 @@ void Style::drawControl(QStyle::ControlElement element,
                         Qt::AlignRight | talign,
                         shortcutTxt,QPalette::Text,
                         state,
-                        isInactive);
+                        isInactive,
+                        QPixmap(),
+                        QSize(0,0),
+                        Qt::ToolButtonTextBesideIcon,
+                        true,
+                        tspec_.menu_vibrancy);
           }
 
           QStyleOptionMenuItem o(*opt);

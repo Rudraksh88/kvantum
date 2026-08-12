@@ -345,6 +345,80 @@ Not ported to `qt4/Kvantum4.cpp`, for the reasons in section 4.
 
 ---
 
+## 9. Vibrant menu hints — done
+
+macOS draws the secondary text of a menu — shortcuts, disabled entries,
+separators — so that it *adds* light to the frosted surface instead of greying
+out on top of it. Plain translucency can't do that: lowering the alpha of a
+text drains its chroma and it turns muddy. What's wanted is `plusLighter`.
+
+The blocker was thought to be that the blur is the compositor's, so Kvantum has
+no way to read the pixels underneath and can't blend against them. **That was
+the wrong conclusion** — the pixels are never needed. The trick, taken from the
+dock's `menu/main.cpp` (`detailGlyphImage()`, which replicates a QtQuick
+`MultiEffect` in software):
+
+> Paint the glyphs into a **premultiplied** layer at a very low alpha, then push
+> the colour channels *past* that alpha. A pixel of `rgb 106, a 8` is not a
+> legal colour — but it is a legal premultiplied buffer value, and when the
+> compositor does its ordinary source-over (`dst = src.rgb + dst.rgb*(1-src.a)`)
+> it **adds 41% white while occluding only 3% of the backdrop**. The blur tints
+> the letterforms because it is never covered. Additive blending, expressed as
+> data rather than requested as an operation.
+
+New `[General]` keys, all inert by default:
+
+- **`menu_vibrancy`** (bool) — turns it on for shortcut hints, disabled entry
+  labels (not their icons) and separators.
+- **`menu_vibrancy_alpha`** (0–255, default `8`), **`menu_vibrancy_brightness`**
+  (default `8.8`), **`menu_vibrancy_contrast`** (default `7.0`) — the same three
+  numbers as the dock and `MacWhiteLabel.qml`, so a value tuned in one place can
+  be copied to the other verbatim.
+
+`vibrancyFactor()` in `rendering.cpp` is the `MultiEffect` stage
+`rgb = (rgb - 0.5a)(1+contrast) + 0.5a + brightness*a` solved per channel, which
+leaves a factor of the colour alone. The dock's shortcut (`rgb = gain*a`) is the
+white case of it — verified: white gives exactly `rgb 106` at `a 8`. Because it
+is per channel, `menu_shortcut_color` and `menu_separator_color` keep working;
+a warm tint yields `(106, 93, 80)` instead of neutral.
+
+**Two things to know before tuning:**
+
+- **The blit uses `CompositionMode_Plus`, and must.** The raster engine's
+  source-over adds a premultiplied source with a plain packed 32-bit add,
+  assuming no channel exceeds its alpha — which is exactly what this layer does
+  on purpose. Over a light background a channel overflows into its neighbour: a
+  destination of 250 came out at **92**, i.e. the text goes dark instead of
+  bright. `Plus` saturates at 255 and is the same operation. The dock never hit
+  this because its destination is always transparent.
+- **The effect is capped by the menu background's own alpha.** Measured onto a
+  panel: at alpha 0 the pixel survives as `(106,106,106, a 8)` — full vibrancy,
+  backdrop through the letters. At 60 it is still superluminant
+  `(115,115,115, a 66)`. By 153 it is `(129,129,129, a 156)` — ordinary added
+  light, no bleed-through. A theme wanting the real thing must keep its menu
+  background transparent and let the compositor do the frosting.
+- Since `Plus` only ever adds, a *dark* vibrant colour still brightens: black at
+  these settings lays down `rgb 42`, because the contrast factor stays positive
+  at `c = 0`. Vibrancy is for light-on-dark hints; it can't darken.
+
+### The separator, drawn rather than fetched
+
+`drawMenuSeparator()` already drew the line manually whenever
+`menu_separator_color` was set (the SVG element is the fallback), so this was
+geometry, not new machinery:
+
+- **`menu_separator_thickness`** (px, default `0`) — `0` keeps the old single
+  device pixel exactly, including its snapping; a set value is centred on the
+  row's middle instead.
+- With `spread_menuitems` **on**, the line still reaches the menu's borders.
+  With it **off**, it now spans the item's content — from 2px before the column
+  an item starts with (check mark, icon or text, whichever comes first) to 2px
+  after the end of the shortcut hint — clamped to the row. That extent is
+  `labelRect(option->rect, fspec, lspec)` grown by 2px, which is the same
+  rectangle the label and the hint are laid out in, so it tracks them.
+
+---
+
 ## Notes for whoever picks this up
 
 - The style sources are **duplicated by hand**: every change to
