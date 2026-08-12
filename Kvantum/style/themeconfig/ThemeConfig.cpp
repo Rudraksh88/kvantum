@@ -781,6 +781,14 @@ theme_spec ThemeConfig::getThemeSpec()
   v = getValue(KSL("General"),KSL("menu_background_color"));
   if (!v.toString().isEmpty())
     r.menu_background_color = v.toString();
+  v = getValue(KSL("General"),KSL("menu_shortcut_symbols"));
+  r.menu_shortcut_symbols = v.toBool();
+  v = getValue(KSL("General"),KSL("menu_shortcut_color"));
+  if (!v.toString().isEmpty())
+    r.menu_shortcut_color = v.toString();
+
+  v = getValue(KSL("General"),KSL("menu_shortcut_spacing"));
+  r.menu_shortcut_spacing = qBound(static_cast<qreal>(0),v.toReal(),static_cast<qreal>(16));
 
   v = getValue(KSL("General"),KSL("menu_max_height"));
   if (v.isValid())

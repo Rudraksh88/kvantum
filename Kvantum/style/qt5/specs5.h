@@ -168,6 +168,19 @@ typedef struct {
      vertical spacing of the "MenuItem" group; a negative value means that the
      theme decides, as before */
   int menu_item_vpadding;
+  /* should the shortcut hint of a menu item be drawn with the symbols that
+     macOS shows in its menus (U+21E7 U+2318 and the key, for example) instead
+     of the key names ("Ctrl+Shift+S")? */
+  bool menu_shortcut_symbols;
+  /* the color of the shortcut hint of a menu item; when it is absent, the
+     disabled text color is used, as before. A disabled item is left out, as
+     with "disabled.text.color". */
+  QString menu_shortcut_color;
+  /* the gap between the symbols of a shortcut hint, in pixels, so that they
+     aren't crowded together; it is only used with "menu_shortcut_symbols",
+     never splits a key name like "F12", and is made of space characters, so
+     that it is rounded to a whole number of them */
+  qreal menu_shortcut_spacing;
   /* the maximum height of a menu, as a percentage of the available height of
      its screen; beyond it, the menu is scrollable (if "scrollable_menu" is
      true). Zero means the whole screen, as before. */
@@ -560,6 +573,9 @@ static inline void default_theme_spec(theme_spec &tspec) {
   tspec.menu_highlight_hmargin = 0;
   tspec.menu_highlight_vmargin = 0;
   tspec.menu_item_vpadding = -1;
+  tspec.menu_shortcut_symbols = false;
+  tspec.menu_shortcut_color = QString();
+  tspec.menu_shortcut_spacing = static_cast<qreal>(0);
   tspec.menu_max_height = 0;
   tspec.menu_separator_height = 10;
   tspec.menu_blur_radius = 0;

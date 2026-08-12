@@ -5876,6 +5876,136 @@ static inline void fitToolButtonText(const QStyleOptionToolButton *opt, QString 
   }
 }
 
+/* Rewrites one chord of a shortcut hint with the symbols that macOS shows in
+   its menus, so that "Ctrl+Shift+S" gets the shift and command signs before
+   its "S". Ctrl is mapped to the command sign and Meta to the control sign on
+   purpose: the aim is to look like a Mac menu, not to name the X11 modifiers.
+   A chord whose parts aren't all recognized is returned as it is, so that an
+   exotic key name is never mangled. */
+static QString macShortcutChord(const QString &chord, const QString &spacer)
+{
+  /* The parts are separated by '+' but the key itself may be '+', as in
+     "Ctrl++". Such a key ends the chord and comes right after a separator, so
+     it can be told apart by the fact that no part was read since then. */
+  QStringList parts;
+  QString part;
+  const int size = chord.size();
+  for (int i = 0; i < size; ++i)
+  {
+    const QChar c = chord.at(i);
+    if (c == QLatin1Char('+') && !(part.isEmpty() && i == size - 1))
+    {
+      parts << part;
+      part.clear();
+    }
+    else
+      part += c;
+  }
+  if (!part.isEmpty())
+    parts << part;
+  if (parts.isEmpty())
+    return chord;
+
+  /* Every part but the last one should be a modifier. If one of them isn't
+     recognized, the structure of the chord isn't understood and it is left
+     alone. */
+  bool ctrl(false), alt(false), shift(false), meta(false);
+  for (int i = 0; i < parts.size() - 1; ++i)
+  {
+    const QString &mod = parts.at(i);
+    if (mod.compare(KL1("ctrl"), Qt::CaseInsensitive) == 0)
+      ctrl = true;
+    else if (mod.compare(KL1("alt"), Qt::CaseInsensitive) == 0)
+      alt = true;
+    else if (mod.compare(KL1("shift"), Qt::CaseInsensitive) == 0)
+      shift = true;
+    else if (mod.compare(KL1("meta"), Qt::CaseInsensitive) == 0)
+      meta = true;
+    else
+      return chord;
+  }
+
+  /* the keys that macOS draws as a symbol; all others are shown as they are */
+  static const struct { const char *name; ushort symbol; } namedKeys[] = {
+    {"backspace", 0x232B}, {"del", 0x2326}, {"delete", 0x2326},
+    {"esc", 0x238B}, {"escape", 0x238B},
+    {"return", 0x21A9}, {"enter", 0x21A9},
+    {"tab", 0x21E5}, {"space", 0x2423},
+    {"up", 0x2191}, {"down", 0x2193}, {"left", 0x2190}, {"right", 0x2192},
+    {"pgup", 0x21DE}, {"pageup", 0x21DE},
+    {"pgdown", 0x21DF}, {"pagedown", 0x21DF},
+    {"home", 0x2196}, {"end", 0x2198}
+  };
+  QString key = parts.last();
+  bool namedKey(false);
+  for (size_t i = 0; i < sizeof(namedKeys)/sizeof(namedKeys[0]); ++i)
+  {
+    if (key.compare(KL1(namedKeys[i].name), Qt::CaseInsensitive) == 0)
+    {
+      key = QChar(namedKeys[i].symbol);
+      namedKey = true;
+      break;
+    }
+  }
+
+  /* Without any modifier and without a named key there is nothing to
+     translate, and the text is returned untouched, so that a plain key always
+     keeps its exact look. */
+  if (!ctrl && !alt && !shift && !meta && !namedKey)
+    return chord;
+
+  if (!namedKey && key.size() == 1 && key.at(0).isLetter())
+    key = key.toUpper();
+
+  /* macOS always shows the modifiers in this order, whatever the order in
+     which they were written, and puts no separator between them, although a
+     theme may ask for a gap. The symbols and the key are the only places where
+     it is inserted, so that a key name like "F12" is never split. */
+  QStringList res;
+  if (meta)
+    res << QChar(0x2303);
+  if (alt)
+    res << QChar(0x2325);
+  if (shift)
+    res << QChar(0x21E7);
+  if (ctrl)
+    res << QChar(0x2318);
+  res << key;
+  return res.join(spacer);
+}
+
+/* Rewrites a whole shortcut hint, like "Ctrl+K, Ctrl+B", with macOS symbols.
+   A shortcut may be a sequence of up to four chords, which Qt separates with
+   ", ", and each chord is translated on its own. This is a pure function of
+   its argument, so that it can be reasoned about without any painting. */
+static QString macShortcutText(const QString &text, const QString &spacer)
+{
+  const QStringList chords = text.split(KSL(", "));
+  QStringList res;
+  res.reserve(chords.size());
+  for (const QString &chord : chords)
+    res << macShortcutChord(chord, spacer);
+  return res.join(KSL(", "));
+}
+
+/* Makes the gap that a theme asks for between the symbols of a shortcut hint.
+   The hint is drawn as a single string, so that the gap is made of spaces and
+   its width is rounded to a whole number of them: thin spaces when the font has
+   them, so that small values still say something, and ordinary spaces
+   otherwise. Any positive spacing gives at least one space. */
+static QString macShortcutSpacer(const QFontMetrics &fm, qreal spacing)
+{
+  if (spacing <= 0)
+    return QString();
+  QChar sp(0x2009); // a thin space
+  if (!fm.inFont(sp))
+    sp = QLatin1Char(' ');
+  const int w = fm.horizontalAdvance(sp);
+  if (w <= 0)
+    return QString();
+  return QString(qMax(1, qRound(spacing / static_cast<qreal>(w))), sp);
+}
+
 void Style::drawControl(QStyle::ControlElement element,
                         const QStyleOption *option,
                         QPainter *painter,
@@ -5983,6 +6113,14 @@ void Style::drawControl(QStyle::ControlElement element,
             if (tabIndex > 0)
             {
               shortcutTxt = txt.mid(tabIndex + 1);
+              /* the symbols are shorter than the key names, so that they can
+                 replace them before anything is measured or painted */
+              if (tspec_.menu_shortcut_symbols)
+              {
+                shortcutTxt = macShortcutText(shortcutTxt,
+                                              macShortcutSpacer(painter->fontMetrics(),
+                                                                tspec_.menu_shortcut_spacing));
+              }
               txt = txt.left(tabIndex);
             }
           }
@@ -6135,9 +6273,15 @@ void Style::drawControl(QStyle::ControlElement element,
                text color in every state, so that shortcut hints, disabled
                entries and the shortcuts of disabled entries are all equally
                subdued. The state is left alone when there's no such color, in
-               which case the old, merely paler color is used below. */
+               which case the old, merely paler color is used below.
+               A theme that wants its shortcuts to stand out otherwise can name
+               their color explicitly, and that color wins over everything but a
+               disabled entry, which keeps the theme's disabled color, as it
+               does with "disabled.text.color". */
             QColor shortcutCol;
-            if (state != 0)
+            if (state != 0 && !tspec_.menu_shortcut_color.isEmpty())
+              shortcutCol = getFromRGBA(tspec_.menu_shortcut_color);
+            if (!shortcutCol.isValid() && state != 0)
               shortcutCol = getFromRGBA(cspec_.disabledTextColor);
             if (shortcutCol.isValid())
             {

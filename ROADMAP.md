@@ -245,14 +245,71 @@ which is a single number for both ends and would pad the top too.
 
 ---
 
+## 8. macOS-style shortcut hints — done
+
+Three `[General]` keys, all inert by default, in `CE_MenuItem` of
+`Kvantum/style/Kvantum.cpp` and `qt5/Kvantum5.cpp`:
+
+- **`menu_shortcut_symbols`** (bool, default `false`) — draws a hint with the
+  symbols macOS uses, so `Ctrl+Shift+S` becomes `⇧⌘S`. `Ctrl` is mapped to the
+  command sign and `Meta` to the control sign on purpose: the aim is to look
+  like a Mac menu, not to name the X11 modifiers. The modifiers are always
+  ordered `⌃⌥⇧⌘`, whatever order they were written in. A chord whose parts
+  aren't all recognized is returned untouched, so an exotic key name is never
+  mangled, and a sequence like `Ctrl+K, Ctrl+B` is translated chord by chord.
+  The symbols are shorter than the key names, so they can replace them before
+  anything is measured, and `CT_MenuItem` needs no change.
+- **`menu_shortcut_color`** (default empty) — an explicit hint colour that wins
+  over the `disabled.text.color` behaviour of section 4. Disabled entries are
+  left out of it (`state != 0`), so they keep the theme's disabled colour just
+  as they do there.
+- **`menu_shortcut_spacing`** (px, `0`–`16`, default `0`) — the gap between the
+  symbols.
+
+**The spacing dead end:** it was first done with
+`QFont::setLetterSpacing(QFont::AbsoluteSpacing, …)` on the painter's font.
+That spaces *every* character pair, so `F12` became `F 1 2` and `Home Page`
+came apart; it also added a gap after the last character, which pushed a
+right-aligned hint off the edge and needed the label rect widened to
+compensate. The gap now lives in the string instead: `macShortcutChord()`
+collects the symbols and the key into a `QStringList` and joins them with a
+spacer, so it only ever lands *between* components and never inside a key name.
+No trailing gap, so the rect adjustment is gone too.
+
+**Consequences worth knowing:**
+
+- The spacer is made of characters — thin spaces (U+2009) when the font has
+  them, ordinary spaces otherwise — so the width is rounded to a whole number
+  of them (~2px granularity with the default font), and any positive spacing
+  gives at least one space.
+- Because the gap is inserted by `macShortcutChord()`, spacing only does
+  anything when `menu_shortcut_symbols` is on.
+- `CT_MenuItem` reserves a fixed `fontMetrics().height() * 3` for the hint,
+  regardless of what it says. Symbols are shorter than key names so there is
+  normally slack, but a large spacing on a four-modifier shortcut can still eat
+  it. The old letter-spacing had the same unbudgeted growth, so this is not a
+  regression — but if hints ever collide with labels, that reservation is the
+  place to fix it.
+
+Verified by extracting `macShortcutChord`/`macShortcutText`/`macShortcutSpacer`
+verbatim into a standalone probe and printing the codepoints for `F12`,
+`Home Page`, `Ctrl++`, `Ctrl+,`, `Ctrl+K, Ctrl+B`, `Meta+Alt+Shift+Ctrl+A` and
+an unrecognized `Hyper+X`, at several spacings.
+
+Not ported to `qt4/Kvantum4.cpp`, for the reasons in section 4.
+
+---
+
 ## Notes for whoever picks this up
 
 - The style sources are **duplicated by hand**: every change to
   `Kvantum/style/*.cpp|h` needs the same change in `Kvantum/style/qt5/*5.cpp|h`.
   The Qt5 copy uses older spellings (`QLatin1String` for `KL1`, `QStringLiteral`
   for `KSL`, `associatedWidgets()` for `associatedObjects()`).
-- Only Qt6 is configured in `build/`, so the Qt5 twin is never compiled here — a
-  green build does not prove the Qt5 copy is correct.
+- Only Qt6 is configured in `build/`, so a green build there does not prove the
+  Qt5 copy is correct. The Qt5 development packages *are* installed, though, so
+  the twin can be compiled in a throwaway directory:
+  `cmake -S Kvantum -B /tmp/qt5build -DENABLE_QT5=ON && cmake --build /tmp/qt5build -j$(nproc)`.
 - Build the style with `cmake --build build -j$(nproc)`.
 - Menu popups can't be screenshotted on this machine; use the offscreen
   `QMenu`/`QComboBox` grab harness instead.
