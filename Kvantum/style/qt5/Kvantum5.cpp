@@ -5774,26 +5774,52 @@ static QString macShortcutChord(const QString &chord, const QString &spacer)
       return chord;
   }
 
-  /* the keys that macOS draws as a symbol; all others are shown as they are */
-  static const struct { const char *name; ushort symbol; } namedKeys[] = {
-    {"backspace", 0x232B}, {"del", 0x2326}, {"delete", 0x2326},
-    {"esc", 0x238B}, {"escape", 0x238B},
+  /* The keys that are drawn as a symbol. Only the signs that are read at a
+     glance are kept: the arrows, the return sign, and the backspace sign, which
+     is the one Android puts on its keyboards. */
+  static const struct { const char *name; ushort symbol; } symbolKeys[] = {
+    {"backspace", 0x232B},
     {"return", 0x21A9}, {"enter", 0x21A9},
-    {"tab", 0x21E5}, {"space", 0x2423},
-    {"up", 0x2191}, {"down", 0x2193}, {"left", 0x2190}, {"right", 0x2192},
-    {"pgup", 0x21DE}, {"pageup", 0x21DE},
-    {"pgdown", 0x21DF}, {"pagedown", 0x21DF},
-    {"home", 0x2196}, {"end", 0x2198}
+    {"up", 0x2191}, {"down", 0x2193}, {"left", 0x2190}, {"right", 0x2192}
+  };
+  /* The keys whose sign says nothing to anyone (U+2326 for Del, U+2423 for
+     Space, U+2196 for Home, …). They are named instead, in a short lowercase
+     spelling, which sits next to the signs without shouting over them and is
+     never wider than the name Qt gives the key. Qt's own spellings are matched,
+     with the older ones kept, and "Home Page" is Qt's name for the browser key,
+     which "home" says just as well. All other keys are shown as they are. */
+  static const struct { const char *name; const char *label; } textKeys[] = {
+    {"home", "home"}, {"home page", "home"}, {"homepage", "home"},
+    {"end", "end"},
+    {"pgup", "pg up"}, {"pageup", "pg up"}, {"page up", "pg up"},
+    {"pgdown", "pg down"}, {"pagedown", "pg down"}, {"page down", "pg down"},
+    {"space", "space"},
+    {"del", "del"}, {"delete", "del"},
+    {"ins", "ins"}, {"insert", "ins"},
+    {"tab", "tab"},
+    {"esc", "esc"}, {"escape", "esc"}
   };
   QString key = parts.last();
   bool namedKey(false);
-  for (size_t i = 0; i < sizeof(namedKeys)/sizeof(namedKeys[0]); ++i)
+  for (size_t i = 0; i < sizeof(symbolKeys)/sizeof(symbolKeys[0]); ++i)
   {
-    if (key.compare(QLatin1String(namedKeys[i].name), Qt::CaseInsensitive) == 0)
+    if (key.compare(QLatin1String(symbolKeys[i].name), Qt::CaseInsensitive) == 0)
     {
-      key = QChar(namedKeys[i].symbol);
+      key = QChar(symbolKeys[i].symbol);
       namedKey = true;
       break;
+    }
+  }
+  if (!namedKey)
+  {
+    for (size_t i = 0; i < sizeof(textKeys)/sizeof(textKeys[0]); ++i)
+    {
+      if (key.compare(QLatin1String(textKeys[i].name), Qt::CaseInsensitive) == 0)
+      {
+        key = QString(QLatin1String(textKeys[i].label));
+        namedKey = true;
+        break;
+      }
     }
   }
 

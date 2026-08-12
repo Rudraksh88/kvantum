@@ -172,7 +172,9 @@ typedef struct {
   int menu_item_vpadding;
   /* should the shortcut hint of a menu item be drawn with the symbols that
      macOS shows in its menus (U+21E7 U+2318 and the key, for example) instead
-     of the key names ("Ctrl+Shift+S")? */
+     of the key names ("Ctrl+Shift+S")? Only the signs that are read at a glance
+     are used; the keys whose sign is obscure (Del, Space, Home, Page Up, …) are
+     given a short lowercase name instead ("del", "space", "home", "pg up"). */
   bool menu_shortcut_symbols;
   /* the color of the shortcut hint of a menu item; when it is absent, the
      disabled text color is used, as before. A disabled item is left out, as

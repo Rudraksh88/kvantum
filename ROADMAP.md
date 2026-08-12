@@ -259,6 +259,37 @@ Three `[General]` keys, all inert by default, in `CE_MenuItem` of
   mangled, and a sequence like `Ctrl+K, Ctrl+B` is translated chord by chord.
   The symbols are shorter than the key names, so they can replace them before
   anything is measured, and `CT_MenuItem` needs no change.
+
+  **Not every key gets a sign.** Only the ones that are read at a glance are
+  kept — the arrows, `↩` and `⌫`, which is the sign Android puts on its
+  keyboards. The rest have signs nobody recognizes (`⌦` for Del, `␣` for Space,
+  `↖` for Home, `⇞`/`⇟` for the page keys), so those keys are *named* instead,
+  in a short lowercase spelling that sits beside the signs without shouting
+  over them:
+
+  | Qt says | hint | Qt says | hint |
+  |---|---|---|---|
+  | `Home`, `Home Page` | home | `Space` | space |
+  | `End` | end | `Del` | del |
+  | `PgUp` | pg up | `Ins` | ins |
+  | `PgDown` | pg down | `Tab` | tab |
+  | `Esc` | esc | | |
+
+  `Home Page` is Qt's name for the browser key (`Qt::Key_HomePage`); `home`
+  says the same thing without the verbosity. The older spellings Qt no longer
+  emits (`Delete`, `Escape`, `PageUp`, …) are matched too, in case something
+  else produces them.
+
+  **The names are plain strings, and deliberately so.** Drawing them as small
+  capitals was tried and dropped: `QFont::SmallCaps` is a property of the font,
+  and the hint is one `drawText`, so it can't be aimed at the names alone — it
+  reached every lowercase letter in the hint, including keys in neither table
+  (`Media Play` came out as `Mᴇᴅɪᴀ Pʟᴀʏ`). Aiming it properly would mean
+  drawing the sign prefix and the name as two runs with their own fonts and
+  splitting the rect between them, which is a lot of paint-path machinery for
+  a typographic nicety. If it's ever wanted, that's the way, or Unicode small
+  capitals in the table itself (`ʜᴏᴍᴇ`) — but `ꜱ` (U+A731) and `ɢ` (U+0262)
+  are missing from many UI fonts, so that needs an `inFont()` fallback.
 - **`menu_shortcut_color`** (default empty) — an explicit hint colour that wins
   over the `disabled.text.color` behaviour of section 4. Disabled entries are
   left out of it (`state != 0`), so they keep the theme's disabled colour just
@@ -284,6 +315,13 @@ No trailing gap, so the rect adjustment is gone too.
   gives at least one space.
 - Because the gap is inserted by `macShortcutChord()`, spacing only does
   anything when `menu_shortcut_symbols` is on.
+- A named key must not be wider than the Qt text it replaces, or the hint eats
+  into the label, because the menu was measured from Qt's text. With a modifier
+  there is always room to spare — the signs are far narrower than `Ctrl+Shift+`.
+  Bare, with no modifier, three names are a hair wider: `pg up` 32.64px against
+  `PgUp` 30.77px and `pg down` 49.08px against `PgDown` 47.22px (the space costs
+  ~1.9px), and `end`/`esc` by under 0.1px, which is rounding. Dropping the space
+  (`pgup`, `pgdn`) would remove even that.
 - `CT_MenuItem` reserves a fixed `fontMetrics().height() * 3` for the hint,
   regardless of what it says. Symbols are shorter than key names so there is
   normally slack, but a large spacing on a four-modifier shortcut can still eat
@@ -292,9 +330,16 @@ No trailing gap, so the rect adjustment is gone too.
   place to fix it.
 
 Verified by extracting `macShortcutChord`/`macShortcutText`/`macShortcutSpacer`
-verbatim into a standalone probe and printing the codepoints for `F12`,
-`Home Page`, `Ctrl++`, `Ctrl+,`, `Ctrl+K, Ctrl+B`, `Meta+Alt+Shift+Ctrl+A` and
-an unrecognized `Hyper+X`, at several spacings.
+verbatim into a standalone probe (a `sed` range, so the probe can't drift from
+the source) and printing the codepoints for `F12`, `Home Page`, `Ctrl++`,
+`Ctrl+,`, `Ctrl+K, Ctrl+B`, `Meta+Alt+Shift+Ctrl+A` and an unrecognized
+`Hyper+X`, at several spacings. The key names to match were taken from
+`QKeySequence::toString(NativeText)` rather than guessed — worth doing, because
+the first table matched `pageup`, `pagedown`, `delete` and `escape`, none of
+which Qt emits (it says `PgUp`, `PgDown`, `Del`, `Esc`). Those are kept as
+aliases now, beside the spellings that actually turn up. The same probe measures
+every hint against the Qt text it replaces, with `QTextLayout` rather than
+`QFontMetrics`.
 
 Not ported to `qt4/Kvantum4.cpp`, for the reasons in section 4.
 
