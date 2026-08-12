@@ -6065,6 +6065,32 @@ void Style::drawControl(QStyle::ControlElement element,
             }
           }
 
+          /* The color of a hint -- what a shortcut is drawn with, and what a
+             disabled entry is drawn with when the theme gives an opacity for
+             one. */
+          QColor hintCol;
+          if (!tspec_.menu_shortcut_color.isEmpty())
+            hintCol = getFromRGBA(tspec_.menu_shortcut_color);
+          if (!hintCol.isValid())
+            hintCol = getFromRGBA(cspec_.disabledTextColor);
+
+          /* A disabled entry is a hint too, not a faded label. Given
+             "menu_disabled_opacity", it and its shortcut are drawn in the color
+             of a hint at that opacity and in nothing else, so that a menu shows
+             one brightness for what is a label and one for what is a hint,
+             instead of four. The state is then said to be normal, because the
+             disabled path of renderLabel() would otherwise impose 40% of the
+             *label* color over this -- which is the third of those four. */
+          int labelState = state;
+          if (state == 0 && tspec_.menu_disabled_opacity >= static_cast<qreal>(0)
+              && hintCol.isValid())
+          {
+            QColor dimmed(hintCol);
+            dimmed.setAlphaF(dimmed.alphaF() * tspec_.menu_disabled_opacity);
+            lspec.normalColor = lspec.normalInactiveColor = getName(dimmed);
+            labelState = 1;
+          }
+
           bool rtl(option->direction == Qt::RightToLeft);
           bool hideCheckBoxes(tspec_.combo_menu //&& !isLibreoffice_
                               && tspec_.hide_combo_checkboxes
@@ -6109,8 +6135,14 @@ void Style::drawControl(QStyle::ControlElement element,
                           fspec,lspec,
                           Qt::AlignLeft | talign,
                           txt,QPalette::Text,
-                          state,
-                          isInactive);
+                          labelState,
+                          isInactive,
+                          QPixmap(),
+                          QSize(0,0),
+                          Qt::ToolButtonTextBesideIcon,
+                          true,
+                          /* as in the branch below, for an entry with an icon */
+                          state == 0 && tspec_.menu_vibrancy);
             }
           }
           else
@@ -6155,7 +6187,7 @@ void Style::drawControl(QStyle::ControlElement element,
                         fspec,lspec,
                         Qt::AlignLeft | talign,
                         txt,QPalette::Text,
-                        state,
+                        labelState,
                         isInactive,
                         px,
                         iconSize,
@@ -6169,20 +6201,17 @@ void Style::drawControl(QStyle::ControlElement element,
           /* shortcut, with the disabled text color */
           if (!shortcutTxt.isEmpty())
           {
-            /* A shortcut is a hint, not a label. It gets the theme's disabled
-               text color in every state, so that shortcut hints, disabled
-               entries and the shortcuts of disabled entries are all equally
-               subdued. The state is left alone when there's no such color, in
-               which case the old, merely paler color is used below.
-               A theme that wants its shortcuts to stand out otherwise can name
-               their color explicitly, and that color wins over everything but a
-               disabled entry, which keeps the theme's disabled color, as it
-               does with "disabled.text.color". */
+            /* A shortcut is a hint, not a label, so it is drawn in the color of
+               one -- the theme's own, if it named it with "menu_shortcut_color",
+               and its disabled text color otherwise. The state is left alone
+               when there is neither, in which case the old, merely paler color
+               is used below.
+               A disabled entry is left out of this: with an opacity for it, its
+               color was already settled above, together with its label, so that
+               the two match; without one, it keeps the path it always had. */
             QColor shortcutCol;
-            if (state != 0 && !tspec_.menu_shortcut_color.isEmpty())
-              shortcutCol = getFromRGBA(tspec_.menu_shortcut_color);
-            if (!shortcutCol.isValid() && state != 0)
-              shortcutCol = getFromRGBA(cspec_.disabledTextColor);
+            if (state != 0)
+              shortcutCol = hintCol;
             if (shortcutCol.isValid())
             {
               const QString shortcutColName = getName(shortcutCol);
@@ -6245,7 +6274,7 @@ void Style::drawControl(QStyle::ControlElement element,
                         fspec,lspec,
                         Qt::AlignRight | talign,
                         shortcutTxt,QPalette::Text,
-                        state,
+                        labelState,
                         isInactive,
                         QPixmap(),
                         QSize(0,0),

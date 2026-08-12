@@ -805,6 +805,10 @@ theme_spec ThemeConfig::getThemeSpec()
   v = getValue(KSL("General"),KSL("menu_separator_thickness"));
   r.menu_separator_thickness = qBound(static_cast<qreal>(0),v.toReal(),static_cast<qreal>(8));
 
+  v = getValue(KSL("General"),KSL("menu_disabled_opacity"));
+  if (v.isValid())
+    r.menu_disabled_opacity = qBound(static_cast<qreal>(0),v.toReal(),static_cast<qreal>(1));
+
   v = getValue(KSL("General"),KSL("menu_max_height"));
   if (v.isValid())
   {

@@ -201,6 +201,14 @@ typedef struct {
   /* the thickness of a manually drawn menu separator, in pixels; zero means a
      single device pixel, as before */
   qreal menu_separator_thickness;
+  /* The opacity of a disabled menu entry, between 0 and 1; a negative value
+     means that the theme decides, as before. When it is set, a disabled entry
+     and its shortcut are drawn in the color of a shortcut hint
+     ("menu_shortcut_color", or the disabled text color) at this opacity, and in
+     nothing else. Without it a menu shows four brightnesses -- a label, a hint,
+     a disabled label at 40% of the *label* color, and a disabled hint -- where
+     only two are meant: what is a label, and what is a hint. */
+  qreal menu_disabled_opacity;
   /* the maximum height of a menu, as a percentage of the available height of
      its screen; beyond it, the menu is scrollable (if "scrollable_menu" is
      true). Zero means the whole screen, as before. */
@@ -601,6 +609,7 @@ static inline void default_theme_spec(theme_spec &tspec) {
   tspec.menu_vibrancy_brightness = static_cast<qreal>(8.8);
   tspec.menu_vibrancy_contrast = static_cast<qreal>(7);
   tspec.menu_separator_thickness = static_cast<qreal>(0);
+  tspec.menu_disabled_opacity = static_cast<qreal>(-1);
   tspec.menu_max_height = 0;
   tspec.menu_separator_height = 10;
   tspec.menu_blur_radius = 0;

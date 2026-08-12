@@ -401,6 +401,44 @@ a warm tint yields `(106, 93, 80)` instead of neutral.
   these settings lays down `rgb 42`, because the contrast factor stays positive
   at `c = 0`. Vibrancy is for light-on-dark hints; it can't darken.
 
+### One hint colour, opacity as the only control
+
+Vibrancy went on the disabled labels from the start, but they still came out
+whiter than the tinted shortcuts, because **the colour was never the hint's**.
+A disabled label takes `renderLabel()`'s `state == 0` branch, which does
+`normalColor.setAlpha(102)` on `lspec.normalColor` — the theme's *label* colour
+at 40%. So the ladder was four rungs deep: label, hint, disabled label (40% of
+the label colour, untinted), disabled hint. Setting the disabled colour to the
+shortcut's tint couldn't fix it, because that hardcoded 0.4 is applied after,
+and a disabled item's shortcut skipped `menu_shortcut_color` entirely.
+
+- **`menu_disabled_opacity`** (0–1, default `-1` = the old behaviour). When set,
+  a disabled entry **and its shortcut** are drawn in the hint colour
+  (`menu_shortcut_color`, else the disabled text colour) at that opacity, and in
+  nothing else. Two rungs remain: what is a label, and what is a hint.
+
+The mechanism is worth knowing, because it looks odd in the code: after dimming
+the hint colour into `lspec.normalColor`, the item is passed to `renderLabel()`
+as `labelState = 1`, i.e. *normal*. That is deliberate — its disabled path would
+otherwise impose the 40% of the label colour that this key exists to remove.
+`state` itself stays 0, so the icon still renders disabled and the vibrancy flag
+still keys off the real state.
+
+This reverses the `state != 0` guard added in section 4 — but only when the key
+is set. Without it, a disabled entry keeps exactly the path it always had.
+
+**`CE_MenuItem` draws its label in two places**, and anything done to one has to
+be done to the other: `opt->icon.isNull() || iconlessMenu` takes an early branch
+with its own `renderLabel()` call, and entries *with* an icon take the one after
+it. The iconless branch is the common one — most entries have no icon — so a
+change made only to the second looks like it did nothing at all. Both this key
+and the vibrancy flag were missed there at first, which is exactly how it
+presented: shortcuts obeyed the theme while disabled labels stayed at the
+hardcoded 40%.
+
+With vibrancy on, the opacity scales the layer's alpha (8 → 8 × opacity), so
+brightness falls off linearly and the chroma is untouched.
+
 ### The separator, drawn rather than fetched
 
 `drawMenuSeparator()` already drew the line manually whenever
