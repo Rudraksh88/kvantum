@@ -382,6 +382,17 @@ white case of it — verified: white gives exactly `rgb 106` at `a 8`. Because i
 is per channel, `menu_shortcut_color` and `menu_separator_color` keep working;
 a warm tint yields `(106, 93, 80)` instead of neutral.
 
+**Compute the light from the unrounded coverage.** The layer's alpha is a very
+small integer — 8 for an opaque colour at the default — and the factor
+multiplies it by more than ten, so rounding the alpha *first* magnifies half a
+unit of it into fourteen units of brightness. That is not theoretical: a white
+separator at `#FFFFFF2E` and `#FFFFFF30` came out at rgb 13 and 27, with
+`2A`–`2F` all collapsed onto 13. Both the stored alpha and the light are now
+worked out from the unrounded product, which gives 18,18,18,19,19,20,20,20,21,
+21,22 across that same range. For the same reason the glyphs are drawn *opaque*
+and scaled afterwards: drawing them at alpha 8 would quantise the antialiasing
+into eight steps. An opaque colour still lands on the dock's rgb 106 exactly.
+
 **Two things to know before tuning:**
 
 - **The blit uses `CompositionMode_Plus`, and must.** The raster engine's

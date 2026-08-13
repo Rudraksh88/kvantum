@@ -767,8 +767,19 @@ static inline qreal vibrancyFactor(qreal c, qreal brightness, qreal contrast)
          + static_cast<qreal>(0.5) + brightness;
 }
 
-/* Pushes the channels of a premultiplied layer past their alpha, in place. */
-static void pushChannels(QImage &layer, const QColor &color,
+/* Turns the coverage that was drawn into the layer -- its alpha, at this point,
+   is how much of each pixel the glyphs or the line cover -- into the vibrant
+   pixel, in place. "opacity" is what that coverage is worth at the end: the
+   configured alpha, scaled by the alpha of the color itself.
+
+   The light is worked out from the unrounded coverage rather than from the
+   alpha that is stored beside it. That matters more than it looks: the stored
+   alpha is a very small integer (8 for an opaque color, at the default), and
+   the factor below multiplies it by more than ten, so rounding it first would
+   magnify half a unit of it into fourteen units of brightness -- two colors an
+   alpha apart came out at 13 and 27, with everything between them collapsed
+   onto one or the other. */
+static void pushChannels(QImage &layer, const QColor &color, qreal opacity,
                          qreal brightness, qreal contrast)
 {
   const qreal fr = vibrancyFactor(color.redF(), brightness, contrast);
@@ -779,12 +790,14 @@ static void pushChannels(QImage &layer, const QColor &color,
     QRgb *line = reinterpret_cast<QRgb*>(layer.scanLine(y));
     for (int x = 0; x < layer.width(); ++x)
     {
-      const int a = qAlpha(line[x]);
-      if (a == 0) continue;
-      line[x] = qRgba(qBound(0, qRound(static_cast<qreal>(a)*fr), 255),
-                      qBound(0, qRound(static_cast<qreal>(a)*fg), 255),
-                      qBound(0, qRound(static_cast<qreal>(a)*fb), 255),
-                      a);
+      const int cov = qAlpha(line[x]);
+      if (cov == 0) continue;
+      /* the alpha this pixel ends at, before it is rounded to a whole one */
+      const qreal a = static_cast<qreal>(cov) * opacity;
+      line[x] = qRgba(qBound(0, qRound(a*fr), 255),
+                      qBound(0, qRound(a*fg), 255),
+                      qBound(0, qRound(a*fb), 255),
+                      qBound(0, qRound(a), 255));
     }
   }
 }
@@ -828,16 +841,19 @@ void Style::drawVibrantText(QPainter *painter, const QRect &rect, int talign,
     p.setRenderHint(QPainter::TextAntialiasing,
                     painter->testRenderHint(QPainter::TextAntialiasing));
     QColor pen(color);
-    /* The glyphs are laid down at the configured alpha, scaled by the alpha of
-       the color itself, so that a color a theme made translucent stays so. The
-       coverage of antialiasing scales it again, per pixel, which is why the
-       channels are pushed afterwards rather than by naming a brighter color. */
-    pen.setAlpha(qRound(static_cast<qreal>(tspec_.menu_vibrancy_alpha)
-                        * color.alphaF()));
+    /* The glyphs are laid down opaque, so that the layer holds nothing but the
+       coverage of their antialiasing, to its full precision. What that coverage
+       is worth -- the configured alpha, scaled by the alpha of the color itself,
+       so that a color a theme made translucent stays so -- is applied to it
+       afterwards, together with the push. Laying them down at that alpha
+       instead would quantize the coverage into as many steps as it has units. */
+    pen.setAlpha(255);
     p.setPen(pen);
     p.drawText(QRect(0, 0, rect.width(), rect.height()), talign, text);
   }
   pushChannels(layer, color,
+               static_cast<qreal>(tspec_.menu_vibrancy_alpha)
+                 / static_cast<qreal>(255) * color.alphaF(),
                tspec_.menu_vibrancy_brightness, tspec_.menu_vibrancy_contrast);
   addLayer(painter, rect, layer);
 }
@@ -847,12 +863,12 @@ void Style::drawVibrantFill(QPainter *painter, const QRectF &rect,
 {
   if (!rect.isValid() || !color.isValid()) return;
 
-  const int a = qRound(static_cast<qreal>(tspec_.menu_vibrancy_alpha)
-                       * color.alphaF());
-  if (a <= 0) return;
+  if (color.alphaF() <= static_cast<qreal>(0)) return;
   QImage layer(1, 1, QImage::Format_ARGB32_Premultiplied);
-  layer.fill(qRgba(0, 0, 0, a)); // only the alpha matters; the channels follow
+  layer.fill(qRgba(0, 0, 0, 255)); // covered whole; the rest follows from that
   pushChannels(layer, color,
+               static_cast<qreal>(tspec_.menu_vibrancy_alpha)
+                 / static_cast<qreal>(255) * color.alphaF(),
                tspec_.menu_vibrancy_brightness, tspec_.menu_vibrancy_contrast);
   addLayer(painter, rect, layer);
 }
