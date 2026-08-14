@@ -678,11 +678,24 @@ menu_highlight_radius             Real                The corner radius of the a
                                                       floats inside the menu.
 
 menu_highlight_hmargin
-menu_highlight_vmargin            Integer             The horizontal and vertical gaps left
+menu_highlight_vmargin            Real                The horizontal and vertical gaps left
                                                       around the above highlight (zero by
-                                                      default).
+                                                      default). They may be fractional: the
+                                                      edges of the highlight are snapped to
+                                                      whole device pixels, so that half a pixel
+                                                      is a real one with a scale factor of 2.
 
-menu_item_vpadding                Integer              The space above and below the contents of
+                                                      The vertical margin is half of the gap
+                                                      between two highlights, so it is what
+                                                      separates the height of a highlight from
+                                                      the distance between two items, which
+                                                      "menu_item_vpadding" gives: with a padding
+                                                      of 4 and a margin of 1, the items are as
+                                                      far apart as with a padding of 4 while the
+                                                      highlights are as tall as with a padding
+                                                      of 3.
+
+menu_item_vpadding                Real                The space above and below the contents of
                                                       a menu item. It replaces the vertical
                                                       spacing that the "MenuItem" group gives
                                                       them -- and the minimum height that Qt
@@ -695,6 +708,16 @@ menu_item_vpadding                Integer              The space above and below
                                                       menu that has icons), the check mark and
                                                       the submenu arrow, so that all items have
                                                       the same height.
+
+                                                      It may be fractional. Only twice it has to
+                                                      land on a whole pixel -- that is what is
+                                                      added to the height of an item -- so that
+                                                      a half pixel is meaningful and 3.5 sits
+                                                      between 3 and 4. Then, the contents can't
+                                                      be at the exact center of the item: the
+                                                      odd pixel falls on one side of them, while
+                                                      the highlight and the gap between two
+                                                      highlights stay symmetric.
 
 menu_background_color             #rrggbbaa           If it exists, the background of the menu is
                                                       drawn by Kvantum -- as a plain rectangle

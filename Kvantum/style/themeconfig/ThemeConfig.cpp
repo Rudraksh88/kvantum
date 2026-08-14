@@ -767,14 +767,14 @@ theme_spec ThemeConfig::getThemeSpec()
   if (v.isValid())
     r.menu_highlight_radius = qBound(static_cast<qreal>(0), v.toReal(), static_cast<qreal>(32));
   v = getValue(KSL("General"),KSL("menu_highlight_hmargin"));
-  if (v.isValid())
-    r.menu_highlight_hmargin = qBound(0, v.toInt(), 32);
+  if (v.isValid()) // it may be fractional
+    r.menu_highlight_hmargin = qBound(static_cast<qreal>(0), v.toReal(), static_cast<qreal>(32));
   v = getValue(KSL("General"),KSL("menu_highlight_vmargin"));
-  if (v.isValid())
-    r.menu_highlight_vmargin = qBound(0, v.toInt(), 32);
+  if (v.isValid()) // it may be fractional
+    r.menu_highlight_vmargin = qBound(static_cast<qreal>(0), v.toReal(), static_cast<qreal>(32));
   v = getValue(KSL("General"),KSL("menu_item_vpadding"));
-  if (v.isValid()) // otherwise, the theme decides
-    r.menu_item_vpadding = qBound(0, v.toInt(), 32);
+  if (v.isValid()) // otherwise, the theme decides; it may be fractional
+    r.menu_item_vpadding = qBound(static_cast<qreal>(0), v.toReal(), static_cast<qreal>(32));
   v = getValue(KSL("General"),KSL("menu_separator_color"));
   if (!v.toString().isEmpty())
     r.menu_separator_color = v.toString();

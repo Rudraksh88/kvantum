@@ -162,13 +162,18 @@ typedef struct {
   /* a plain background for the menu, drawn instead of its SVG element, whose
      corners can't follow "menu_radius" */
   QString menu_background_color;
-  /* the corner radius and the margins of a manually drawn highlight */
+  /* the corner radius and the margins of a manually drawn highlight; the
+     margins may be fractional because they are drawn on whole device pixels
+     and because the vertical one is the gap between two highlights, which
+     should be able to follow a fractional item padding */
   qreal menu_highlight_radius;
-  int menu_highlight_hmargin, menu_highlight_vmargin;
+  qreal menu_highlight_hmargin, menu_highlight_vmargin;
   /* the space above and below the contents of a menu item, which replaces the
      vertical spacing of the "MenuItem" group; a negative value means that the
-     theme decides, as before */
-  int menu_item_vpadding;
+     theme decides, as before. It may be fractional: the height of an item is a
+     whole number of pixels, so that only twice the padding has to land on one,
+     which halves the step by which the height can be changed. */
+  qreal menu_item_vpadding;
   /* should the shortcut hint of a menu item be drawn with the symbols that
      macOS shows in its menus (U+21E7 U+2318 and the key, for example) instead
      of the key names ("Ctrl+Shift+S")? Only the signs that are read at a glance
@@ -597,9 +602,9 @@ static inline void default_theme_spec(theme_spec &tspec) {
   tspec.menu_top_inset = -1;
   tspec.menu_bottom_inset = -1;
   tspec.menu_highlight_radius = static_cast<qreal>(0);
-  tspec.menu_highlight_hmargin = 0;
-  tspec.menu_highlight_vmargin = 0;
-  tspec.menu_item_vpadding = -1;
+  tspec.menu_highlight_hmargin = static_cast<qreal>(0);
+  tspec.menu_highlight_vmargin = static_cast<qreal>(0);
+  tspec.menu_item_vpadding = static_cast<qreal>(-1);
   tspec.menu_shortcut_symbols = false;
   tspec.menu_shortcut_color = QString();
   tspec.menu_shortcut_spacing = static_cast<qreal>(0);

@@ -717,7 +717,11 @@ void Style::drawMenuHighlight(QPainter *painter, const QRect &bounds,
 
   /* With spread items, the margins are usually zero and the highlight covers
      the whole width of the menu. Otherwise, they leave a gap around it, as in
-     the floating menu items of modern interfaces. */
+     the floating menu items of modern interfaces. The vertical one is half of
+     the gap between two highlights, which is how the height of a highlight is
+     set apart from the distance between two items (-> "menu_item_vpadding").
+     They may be fractional: the edges are snapped to whole device pixels below,
+     so half a pixel is a real one wherever the scale factor is 2. */
   QRectF r(bounds);
   r.adjust(tspec_.menu_highlight_hmargin, tspec_.menu_highlight_vmargin,
            -tspec_.menu_highlight_hmargin, -tspec_.menu_highlight_vmargin);

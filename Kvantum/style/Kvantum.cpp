@@ -15032,8 +15032,17 @@ QSize Style::sizeFromContents(QStyle::ContentsType type,
         /* With a vertical padding, the height is that of the contents plus
            twice the padding. It replaces the vertical spacing of the theme --
            and the minimum height that Qt imposes -- so that a padding of zero
-           makes the item (and its highlight) hug its contents. */
-        if (tspec_.menu_item_vpadding >= 0
+           makes the item (and its highlight) hug its contents.
+
+           The padding may be fractional. Only twice it has to land on a whole
+           pixel, because that is what is added to the height, so the step by
+           which an item can be made taller is halved. With a half pixel, the
+           contents can't sit at the exact center of the item -- Qt centers them
+           with an integer division, so the odd pixel falls on one side of them
+           (above the text, as it is measured here) -- but the highlight, which
+           covers the whole item, stays symmetric, and so does the gap between
+           two highlights. */
+        if (tspec_.menu_item_vpadding >= static_cast<qreal>(0)
             && opt->menuItemType != QStyleOptionMenuItem::Separator)
         {
           int h = QFontMetrics(opt->font).height();
@@ -15051,7 +15060,7 @@ QSize Style::sizeFromContents(QStyle::ContentsType type,
           {
             h = qMax(h, qMin(smallIconSize, pixelMetric(PM_IndicatorHeight,option,widget)));
           }
-          s.setHeight(h + 2*tspec_.menu_item_vpadding);
+          s.setHeight(h + qRound(2*tspec_.menu_item_vpadding));
         }
 
         return s;
