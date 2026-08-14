@@ -23,6 +23,7 @@
 #include <QPainterPath>
 #include <QApplication>
 #include <QImage>
+#include <QtMath>
 #include <QMenu>
 #include <QComboBox>
 #include <QAbstractItemView>
@@ -830,12 +831,22 @@ void Style::drawVibrantText(QPainter *painter, const QRect &rect, int talign,
                                        : qApp->devicePixelRatio();
   pixelRatio = qMax(pixelRatio, static_cast<qreal>(1));
 
-  /* rounded up, so that a fractional ratio can't cut a glyph off */
-  QImage layer(static_cast<int>(static_cast<qreal>(rect.width())*pixelRatio
-                                + static_cast<qreal>(0.999)),
-               static_cast<int>(static_cast<qreal>(rect.height())*pixelRatio
-                                + static_cast<qreal>(0.999)),
-               QImage::Format_ARGB32_Premultiplied);
+  /* The layer covers whole device pixels and is added over exactly those pixels,
+     so that copying it can't resample the glyphs. A layer that simply began
+     wherever the rectangle begins would start between two device pixels as soon
+     as the scale factor is fractional, and the copy -- which is deliberately not
+     smoothed -- would then move some of its columns and rows by a device pixel,
+     which reads as a fraction of one over a whole word. That showed as a
+     shortcut hint that shifted when its entry was highlighted and the vibrancy
+     was turned off (-> "menu_highlight_text_color"), by an amount that depended
+     on the hint and on where it sat, so that only some of them seemed to move. */
+  const qreal xDev = static_cast<qreal>(rect.left())*pixelRatio;
+  const qreal yDev = static_cast<qreal>(rect.top())*pixelRatio;
+  const int left = qFloor(xDev);
+  const int top = qFloor(yDev);
+  const int right = qCeil(static_cast<qreal>(rect.left()+rect.width())*pixelRatio);
+  const int bottom = qCeil(static_cast<qreal>(rect.top()+rect.height())*pixelRatio);
+  QImage layer(right-left, bottom-top, QImage::Format_ARGB32_Premultiplied);
   if (layer.isNull()) return;
   layer.setDevicePixelRatio(pixelRatio);
   layer.fill(Qt::transparent);
@@ -853,13 +864,25 @@ void Style::drawVibrantText(QPainter *painter, const QRect &rect, int talign,
        instead would quantize the coverage into as many steps as it has units. */
     pen.setAlpha(255);
     p.setPen(pen);
+    /* The text keeps the sub-pixel place it has on the surface, so that its
+       glyphs are rasterized exactly as they are without a layer. It is given as
+       a translation and not as the origin of the rectangle on purpose: the whole
+       run is then moved by it, and its glyphs land on the same device pixels as
+       they would on the surface at every scale factor -- with a fractional
+       origin instead, they still parted from them at a few of those factors. */
+    p.translate((xDev - static_cast<qreal>(left))/pixelRatio,
+                (yDev - static_cast<qreal>(top))/pixelRatio);
     p.drawText(QRect(0, 0, rect.width(), rect.height()), talign, text);
   }
   pushChannels(layer, color,
                static_cast<qreal>(tspec_.menu_vibrancy_alpha)
                  / static_cast<qreal>(255) * color.alphaF(),
                tspec_.menu_vibrancy_brightness, tspec_.menu_vibrancy_contrast);
-  addLayer(painter, rect, layer);
+  addLayer(painter, QRectF(static_cast<qreal>(left)/pixelRatio,
+                           static_cast<qreal>(top)/pixelRatio,
+                           static_cast<qreal>(right-left)/pixelRatio,
+                           static_cast<qreal>(bottom-top)/pixelRatio),
+           layer);
 }
 
 void Style::drawVibrantFill(QPainter *painter, const QRectF &rect,
