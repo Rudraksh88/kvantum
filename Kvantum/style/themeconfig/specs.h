@@ -164,6 +164,9 @@ typedef struct {
   /* a plain background for the menu, drawn instead of its SVG element, whose
      corners can't follow "menu_radius" */
   QString menu_background_color;
+  /* the exact color of the text and the shortcut hint of a highlighted entry;
+     when it is absent, they keep the colors they have in every other state */
+  QString menu_highlight_text_color;
   /* the corner radius and the margins of a manually drawn highlight; the
      margins may be fractional because they are drawn on whole device pixels
      and because the vertical one is the gap between two highlights, which
@@ -603,6 +606,7 @@ static inline void default_theme_spec(theme_spec &tspec) {
   tspec.menu_radius = static_cast<qreal>(0);
   tspec.menu_top_inset = -1;
   tspec.menu_bottom_inset = -1;
+  tspec.menu_highlight_text_color = QString();
   tspec.menu_highlight_radius = static_cast<qreal>(0);
   tspec.menu_highlight_hmargin = static_cast<qreal>(0);
   tspec.menu_highlight_vmargin = static_cast<qreal>(0);

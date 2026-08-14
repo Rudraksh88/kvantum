@@ -695,6 +695,23 @@ menu_highlight_vmargin            Real                The horizontal and vertica
                                                       highlights are as tall as with a padding
                                                       of 3.
 
+menu_highlight_text_color         #rrggbbaa           If it exists, the text of a highlighted
+                                                      entry and its shortcut hint are drawn with
+                                                      exactly this color, and "menu_vibrancy" is
+                                                      not applied to them.
+
+                                                      Both are made for the menu and not for
+                                                      what covers it: an alpha that is enough
+                                                      over a frosted surface is thin over a
+                                                      solid highlight, and the light that a hint
+                                                      adds is added to the highlight instead of
+                                                      the blur, which it no longer reaches.
+
+                                                      Without it, nothing changes: a highlighted
+                                                      entry keeps the colors of the "MenuItem"
+                                                      group and its hint keeps
+                                                      "menu_shortcut_color".
+
 menu_item_vpadding                Real                The space above and below the contents of
                                                       a menu item. It replaces the vertical
                                                       spacing that the "MenuItem" group gives

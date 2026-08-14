@@ -772,6 +772,9 @@ theme_spec ThemeConfig::getThemeSpec()
   v = getValue(KSL("General"),KSL("menu_highlight_vmargin"));
   if (v.isValid()) // it may be fractional
     r.menu_highlight_vmargin = qBound(static_cast<qreal>(0), v.toReal(), static_cast<qreal>(32));
+  v = getValue(KSL("General"),KSL("menu_highlight_text_color"));
+  if (!v.toString().isEmpty())
+    r.menu_highlight_text_color = v.toString();
   v = getValue(KSL("General"),KSL("menu_item_vpadding"));
   if (v.isValid()) // otherwise, the theme decides; it may be fractional
     r.menu_item_vpadding = qBound(static_cast<qreal>(0), v.toReal(), static_cast<qreal>(32));

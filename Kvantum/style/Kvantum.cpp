@@ -6232,11 +6232,31 @@ void Style::drawControl(QStyle::ControlElement element,
             }
           }
 
+          /* The color that the theme wants over a highlight. It is given to the
+             label and to the hint of a highlighted entry as it is, and it turns
+             the vibrancy of that entry off, because both of them are made for a
+             menu and not for what covers it: an alpha that is enough over a
+             frosted surface is thin over a solid highlight, and the light that a
+             hint adds is added to the highlight rather than to the blur, which
+             it no longer reaches. */
+          QColor hlTextCol;
+          if (panelDrawn)
+            hlTextCol = getFromRGBA(tspec_.menu_highlight_text_color);
+          if (hlTextCol.isValid())
+          { /* the state is settled above, so every color it can name is set */
+            const QString hlTextColName = getName(hlTextCol);
+            lspec.focusColor = lspec.focusInactiveColor = hlTextColName;
+            lspec.pressColor = lspec.pressInactiveColor = hlTextColName;
+            lspec.toggleColor = lspec.toggleInactiveColor = hlTextColName;
+          }
+
           /* The color of a hint -- what a shortcut is drawn with, and what a
              disabled entry is drawn with when the theme gives an opacity for
              one. */
           QColor hintCol;
-          if (!tspec_.menu_shortcut_color.isEmpty())
+          if (hlTextCol.isValid()) // a highlighted entry has one color for both
+            hintCol = hlTextCol;
+          if (!hintCol.isValid() && !tspec_.menu_shortcut_color.isEmpty())
             hintCol = getFromRGBA(tspec_.menu_shortcut_color);
           if (!hintCol.isValid())
             hintCol = getFromRGBA(cspec_.disabledTextColor);
@@ -6447,7 +6467,8 @@ void Style::drawControl(QStyle::ControlElement element,
                         QSize(0,0),
                         Qt::ToolButtonTextBesideIcon,
                         true,
-                        tspec_.menu_vibrancy);
+                        /* the color over a highlight is exactly what it says */
+                        tspec_.menu_vibrancy && !hlTextCol.isValid());
           }
 
           QStyleOptionMenuItem o(*opt);
