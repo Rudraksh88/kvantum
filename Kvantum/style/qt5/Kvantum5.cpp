@@ -5741,6 +5741,52 @@ static inline void fitToolButtonText(const QStyleOptionToolButton *opt, QString 
   }
 }
 
+/* The name of a key that arrived as the character it types. A menu may hand the
+   style a shortcut with a control character in it: Chromium exports its menus
+   over DBusMenu with the character of the key rather than with its name, so
+   that a global menu shows its "Task manager" as Shift+U+001B and its "Delete
+   browsing data" as Ctrl+Shift+U+007F. No font can draw those -- Escape comes
+   out as the tiny "ESC" of whatever fallback font has a picture for it, and
+   Delete as an empty box -- and the key was lost before this style ever saw it.
+
+   The pictures of the same characters (U+2408 … U+2421) are named too, because
+   a text that has been through a converter may carry them instead, and most
+   text fonts don't have those either. The space character is deliberately left
+   alone: it separates the parts of a hint, and its key is already written
+   "Space" wherever it is meant. */
+static QString nameOfTypedKey(QChar c)
+{
+  switch (c.unicode())
+  {
+    case 0x0008: case 0x2408: return QStringLiteral("Backspace");
+    case 0x0009: case 0x2409: return QStringLiteral("Tab");
+    case 0x000A: case 0x240A:
+    case 0x000D: case 0x240D: return QStringLiteral("Return");
+    case 0x001B: case 0x241B: return QStringLiteral("Esc");
+    case 0x007F: case 0x2421: return QStringLiteral("Del");
+    case 0x2420: case 0x2423: return QStringLiteral("Space");
+    default: return QString();
+  }
+}
+
+/* Names every such key of a shortcut hint, so that whatever is drawn afterwards
+   -- the symbols of macOS or the text as it stands -- works on a hint whose
+   keys say what they are. Everything else is left untouched. */
+static QString nameTypedKeys(const QString &text)
+{
+  QString res;
+  res.reserve(text.size());
+  for (const QChar &c : text)
+  {
+    const QString name = nameOfTypedKey(c);
+    if (name.isEmpty())
+      res += c;
+    else
+      res += name;
+  }
+  return res;
+}
+
 /* Rewrites one chord of a shortcut hint with the symbols that macOS shows in
    its menus, so that "Ctrl+Shift+S" gets the shift and command signs before
    its "S". Ctrl is mapped to the command sign and Meta to the control sign on
@@ -6024,7 +6070,9 @@ void Style::drawControl(QStyle::ControlElement element,
             int tabIndex = txt.indexOf(QLatin1Char('\t'));
             if (tabIndex > 0)
             {
-              shortcutTxt = txt.mid(tabIndex + 1);
+              /* a key that came as the character it types is named first, with
+                 or without the symbols, because it is undrawable as it is */
+              shortcutTxt = nameTypedKeys(txt.mid(tabIndex + 1));
               /* the symbols are shorter than the key names, so that they can
                  replace them before anything is measured or painted */
               if (tspec_.menu_shortcut_symbols)
