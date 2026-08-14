@@ -153,8 +153,9 @@ typedef struct {
   /* the corner radius of the menu, as its SVG element draws it; it is the
      default for the menu insets and for the blur radius */
   qreal menu_radius;
-  /* the space before the first menu item and after the last one; a negative
-     value means the corner radius, if that is greater than the vertical frame
+  /* the space before the first menu item and after the last one; a theme that
+     names it gets exactly it, the vertical frame width included, while a
+     negative value means the corner radius, if that is greater than the frame
      width, and the frame width otherwise */
   int menu_top_inset, menu_bottom_inset;
   /* colors of a manually drawn menu-item highlight and menu separator; when

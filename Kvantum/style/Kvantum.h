@@ -383,9 +383,11 @@ class Style : public QCommonStyle {
     /* Do some elements (like checkbox/radio-buttons for menu/view-item) exit? */
     bool elementExists(const QString &elementName) const;
 
-    /* Get the space before the first menu item or after the last one, and the
-       part of it that isn't already given by the menu frame. */
+    /* Get the space before the first menu item or after the last one, the
+       vertical margin that Qt gives both of its ends, and the part of that
+       space which the margin doesn't give. */
     int getMenuInset(bool top) const;
+    int getMenuVMargin() const;
     int getExtraMenuInset(bool top) const;
     /* Get menu margins, including its shadow. */
     int getMenuMargin(bool horiz) const;

@@ -899,24 +899,40 @@ void Style::setAnimationOpacityOut()
 }
 
 /* The space that should be left before the first menu item or after the last
-   one. It defaults to the corner radius of the menu and is never less than the
-   vertical frame width, which already gives that space. */
+   one. A theme that names it gets exactly it -- zero included -- because it is
+   the room the items are given and not the shape of the menu, which the corner
+   radius decides and which the two used to fight over. Without the keys, it is
+   still that radius and never less than the vertical frame width, which already
+   gives that space. */
 int Style::getMenuInset(bool top) const
 {
+  const int inset = top ? tspec_.menu_top_inset : tspec_.menu_bottom_inset;
+  if (inset >= 0)
+    return inset;
   const frame_spec fspec = getFrameSpec(KSL("Menu"));
-  const int frameInset = top ? fspec.top : fspec.bottom;
-  int inset = top ? tspec_.menu_top_inset : tspec_.menu_bottom_inset;
-  if (inset < 0)
-    inset = qRound(tspec_.menu_radius);
-  return qMax(inset, frameInset);
+  return qMax(qRound(tspec_.menu_radius), top ? fspec.top : fspec.bottom);
 }
 
-/* The part of the above inset that isn't given by the frame itself and so,
+/* The vertical margin that a menu is given at both of its ends
+   (-> PM_MenuVMargin), without the room that its shadow needs. Qt has a single
+   margin for the two, so it is the smaller of the insets; the rest of each of
+   them is added to the contents margins of the menu (-> getExtraMenuInset),
+   which is the only way of telling one end from the other. */
+int Style::getMenuVMargin() const
+{
+  /* the two insets are set together, so testing one of them is enough
+     (-> ThemeConfig::getThemeSpec) */
+  if (tspec_.menu_top_inset >= 0)
+    return qMin(tspec_.menu_top_inset, tspec_.menu_bottom_inset);
+  const frame_spec fspec = getFrameSpec(KSL("Menu"));
+  return qMax(fspec.top, fspec.bottom);
+}
+
+/* The part of the above inset that isn't given by that margin and so,
    should be added to the contents margins of the menu. */
 int Style::getExtraMenuInset(bool top) const
 {
-  const frame_spec fspec = getFrameSpec(KSL("Menu"));
-  return getMenuInset(top) - (top ? fspec.top : fspec.bottom);
+  return qMax(0, getMenuInset(top) - getMenuVMargin());
 }
 
 int Style::getMenuMargin(bool horiz) const
@@ -13694,7 +13710,9 @@ int Style::pixelMetric(QStyle::PixelMetric metric, const QStyleOption *option, c
 
       //if (isLibreoffice_) return QCommonStyle::pixelMetric(metric,option,widget);
       const frame_spec fspec = getFrameSpec(KSL("Menu"));
-      int v = qMax(fspec.top,fspec.bottom);
+      /* the vertical margin is the space the theme asks for at the ends of the
+         menu, which is the frame width unless the insets name it */
+      int v = getMenuVMargin();
       int h = 0;
       theme_spec tspec_now = settings_->getCompositeSpec();
       bool shadowDecided(tspec_.shadowless_popup || noComposite_ || !tspec_now.composite);

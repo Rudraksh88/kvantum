@@ -647,13 +647,21 @@ menu_radius                       Real                The corner radius of the m
 menu_top_inset
 menu_bottom_inset                 Integer             The space before the first menu item and
                                                       after the last one. If only one of them is
-                                                      given, it is used for both. If neither is,
-                                                      "menu_radius" is used, so that the items
-                                                      keep away from the rounded corners.
+                                                      given, it is used for both.
 
-                                                      Neither can be smaller than the vertical
-                                                      frame width, which already gives that
-                                                      space.
+                                                      A theme that gives either of them gets
+                                                      exactly what it asks for, zero included:
+                                                      the space is then the whole vertical
+                                                      margin of the menu and the vertical frame
+                                                      width is not added to it (it is used as
+                                                      that margin instead, so that the frame is
+                                                      as thick as the space it is given).
+
+                                                      If neither is given, "menu_radius" is used,
+                                                      so that the items keep away from the
+                                                      rounded corners, and the space is never
+                                                      smaller than the vertical frame width,
+                                                      which already gives it.
 
 menu_highlight_color              #rrggbbaa           If it exists, the highlight of menu items
                                                       is drawn by Kvantum -- as a rectangle with
@@ -674,7 +682,7 @@ menu_highlight_vmargin            Integer             The horizontal and vertica
                                                       around the above highlight (zero by
                                                       default).
 
-menu_item_vpadding                Integer             The space above and below the contents of
+menu_item_vpadding                Integer              The space above and below the contents of
                                                       a menu item. It replaces the vertical
                                                       spacing that the "MenuItem" group gives
                                                       them -- and the minimum height that Qt
