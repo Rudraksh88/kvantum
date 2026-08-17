@@ -13646,11 +13646,14 @@ int Style::pixelMetric(QStyle::PixelMetric metric, const QStyleOption *option, c
           int hMargin = pixelMetric(PM_MenuHMargin,option,widget);
           if (hMargin == 0) return 0; /* either menu items are spread and there's no shadow or compossiting
                                          or, improbably, shadow and horizontal menu frames are both zero */
-          /* With spread items, the view should reach the horizontal borders of the
-             menu, as it does when the horizontal margin is zero. Otherwise, the
-             greater vertical margin would keep it away from them. */
-          if (tspec_.spread_menuitems) return hMargin;
-          return qMax(hMargin, pixelMetric(PM_MenuVMargin,option,widget));
+          /* The frame width is the horizontal margin, so that the view is as far
+             from the horizontal borders of the menu as it is in a real menu. The
+             greater vertical margin can't be taken from here, because a frame is
+             the same width on all sides and the horizontal space would grow with
+             it; the contents margins of the layout add it instead (-> polish).
+             Taking the greater of the two here gave a combo popup more space
+             beside its highlight than above and under it. */
+          return hMargin;
       }
       const frame_spec fspec = getFrameSpec(KSL("GenericFrame"));
       /* NOTE: There is an old RTL bug in Qt, due to which, some frames -- especially

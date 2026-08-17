@@ -914,6 +914,35 @@ void Style::polish(QWidget *widget)
     }
   }
 
+  /* A combo popup is a QFrame, whose contents margins are its frame width on all
+     sides. So, its view can't be inset horizontally and vertically by different
+     amounts, as the items of a real menu are. The frame width is the horizontal
+     margin (-> PM_DefaultFrameWidth) and the rest of the vertical margin is added
+     here; otherwise, either the first and last items would lose the space that
+     they have in menus or, if the greater of the two margins were used, the space
+     beside a highlight would be more than the space above and under it. The depth
+     of a shadow is in both margins and so, isn't in their difference, which means
+     that this doesn't have to wait until the translucency of the popup is known. */
+  if (widget->inherits("QComboBoxPrivateContainer"))
+  {
+    if (QLayout *cl = widget->layout())
+    {
+      int extraTop = getExtraMenuInset(true);
+      int extraBottom = getExtraMenuInset(false);
+      QStyleOption opt;
+      opt.initFrom(widget);
+      const int extra = pixelMetric(PM_MenuVMargin,&opt,widget)
+                        - pixelMetric(PM_MenuHMargin,&opt,widget);
+      if (extra > 0)
+      {
+        extraTop += extra;
+        extraBottom += extra;
+      }
+      if (extraTop > 0 || extraBottom > 0)
+        cl->setContentsMargins(0, extraTop, 0, extraBottom);
+    }
+  }
+
   bool isMenuOrTooltip(!noComposite_
                        && !subApp_
                        && (qobject_cast<QMenu*>(widget)
@@ -948,37 +977,12 @@ void Style::polish(QWidget *widget)
       translucentWidgets_.insert(widget);
       connect(widget, &QObject::destroyed, this, &Style::noTranslucency);
 
-      /* A combo popup is a QFrame, whose contents margins are its frame width on
-         all sides. So, its view can't be inset horizontally and vertically by
-         different amounts, as the items of a real menu are. With spread items,
-         the frame width is the horizontal margin (-> PM_DefaultFrameWidth) and
-         the rest of the vertical margin is added by the layout; otherwise, the
-         first and last items would lose the space that they have in menus. */
       if (widget->inherits("QComboBoxPrivateContainer"))
       {
         /* A combo popup was never watched, although the event filter has cases
            for it. It is watched now, so that it doesn't keep an item
            highlighted once the cursor has left it (-> QEvent::Leave). */
         widget->installEventFilter(this);
-        if (QLayout *cl = widget->layout())
-        {
-          int extraTop = getExtraMenuInset(true);
-          int extraBottom = getExtraMenuInset(false);
-          if (tspec_.spread_menuitems)
-          {
-            QStyleOption opt;
-            opt.initFrom(widget);
-            const int extra = pixelMetric(PM_MenuVMargin,&opt,widget)
-                              - pixelMetric(PM_MenuHMargin,&opt,widget);
-            if (extra > 0)
-            {
-              extraTop += extra;
-              extraBottom += extra;
-            }
-          }
-          if (extraTop > 0 || extraBottom > 0)
-            cl->setContentsMargins(0, extraTop, 0, extraBottom);
-        }
       }
 
       if (!widget->inherits("QComboBoxPrivateContainer") || tspec_.combo_menu)
