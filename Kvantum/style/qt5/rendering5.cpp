@@ -707,8 +707,29 @@ static inline qreal snapToDevice(qreal v, qreal pixelRatio)
   return static_cast<qreal>(qRound(v*pixelRatio))/pixelRatio;
 }
 
+/* A rectangle in whole device pixels, with its far corner rounded instead of
+   its size. The size on its own may be rounded in the other direction, in which
+   case the far border lands a device pixel away from where the same rounding
+   would put it if it were reached as a coordinate -- and then a border and
+   whatever is measured from it disagree by that pixel. */
+static inline QRect deviceRect(const QRect &r, qreal pixelRatio)
+{
+  const int l = qRound(static_cast<qreal>(r.left())*pixelRatio);
+  const int t = qRound(static_cast<qreal>(r.top())*pixelRatio);
+  const int rt = qRound(static_cast<qreal>(r.left() + r.width())*pixelRatio);
+  const int b = qRound(static_cast<qreal>(r.top() + r.height())*pixelRatio);
+  return QRect(l, t, rt - l, b - t);
+}
+
+/* Whether a space that was measured is the one the theme asks for, so that the
+   edge beside it is at an end of the menu and not between two items. */
+static inline bool isEndSpace(qreal measured, qreal asked)
+{
+  return qAbs(measured - asked) < static_cast<qreal>(0.5);
+}
+
 void Style::drawMenuHighlight(QPainter *painter, const QRect &bounds,
-                              const QColor &color) const
+                              const QColor &color, const QWidget *widget) const
 {
   if (!bounds.isValid() || !color.isValid()) return;
 
@@ -735,10 +756,97 @@ void Style::drawMenuHighlight(QPainter *painter, const QRect &bounds,
      own rectangle (-> QMenu::paintEvent), so that its lower corners would lose
      their rounding, while it would leave a residue in item views, whose
      delegates aren't clipped. */
-  r = QRectF(QPointF(snapToDevice(r.left(), pixelRatio),
-                     snapToDevice(r.top(), pixelRatio)),
-             QPointF(snapToDevice(r.right(), pixelRatio),
-                     snapToDevice(r.bottom(), pixelRatio)));
+  QRectF snapped(QPointF(snapToDevice(r.left(), pixelRatio),
+                         snapToDevice(r.top(), pixelRatio)),
+                 QPointF(snapToDevice(r.right(), pixelRatio),
+                         snapToDevice(r.bottom(), pixelRatio)));
+
+  /* An edge that has a border of the menu beside it is put at the distance the
+     theme asks for from that border, in whole device pixels, instead of being
+     snapped on its own. Snapping the edges is what makes the space at the two
+     ends of an axis unequal: it moves them in the same direction, while the two
+     spaces are measured in opposite ones, so a space that is the same at both
+     ends in logical pixels comes out a device pixel wider at one of them.
+     Neither can the space simply be measured and rounded, because the menu is
+     stretched onto whole device pixels as well and its two ends aren't the same
+     distance from the grid. Only the number the theme names is the same for the
+     two of them, and so, only its rounding is. Whatever is left over goes into
+     the size of the highlight, where there is nothing beside it to compare it
+     with -- unlike the two spaces, which the eye puts side by side, especially
+     when a single item floats in a menu of its own. */
+  QRect panel;
+  const QTransform toDev = painter->deviceTransform();
+  if (toDev.type() <= QTransform::TxScale
+      && toDev.m11() > static_cast<qreal>(0) && toDev.m22() > static_cast<qreal>(0)
+      && menuPanelRect(widget, panel))
+  {
+    /* The device pixel an edge falls on, and the edge that falls on a device
+       pixel. The painter is asked where it puts things instead of its scale
+       factor being used on its own, because the items of a combo popup are
+       drawn on the viewport of its view while its borders belong to the
+       container around it, so that the two have different origins. */
+    auto devX = [&toDev](qreal x) { return toDev.m11()*x + toDev.dx(); };
+    auto devY = [&toDev](qreal y) { return toDev.m22()*y + toDev.dy(); };
+    auto ownX = [&toDev](qreal x) { return (x - toDev.dx())/toDev.m11(); };
+    auto ownY = [&toDev](qreal y) { return (y - toDev.dy())/toDev.m22(); };
+
+    /* the borders, which are on whole device pixels (-> drawMenuOutline) */
+    const int devLeft = qRound(devX(panel.left()));
+    const int devTop = qRound(devY(panel.top()));
+    const int devRight = qRound(devX(panel.left() + panel.width()));
+    const int devBottom = qRound(devY(panel.top() + panel.height()));
+
+    /* The space at the two ends of the menu is its inset plus the margin of the
+       highlight. The horizontal one isn't named as a single number -- it also
+       has the margin of the menu in it -- but an item is always as far from one
+       side of the menu as from the other, so that measuring it on one side is
+       enough (and tells a column of a wide menu from a whole item). */
+    const qreal vm = tspec_.menu_highlight_vmargin;
+    const qreal endTop = static_cast<qreal>(getMenuInset(true)) + vm;
+    const qreal endBottom = static_cast<qreal>(getMenuInset(false)) + vm;
+    const qreal endLeft = r.left() - static_cast<qreal>(panel.left());
+    const qreal endRight = static_cast<qreal>(panel.left() + panel.width()) - r.right();
+
+    /* Qt clips an item to its own rectangle (-> QMenu::paintEvent), so that a
+       highlight can't be entered from before the first edge of its item or be
+       left after the last one. Those two edges aren't the same distance from
+       the borders of the menu in device pixels, because each of them is
+       rounded on its own, and one of them may therefore be unable to leave the
+       space that is asked for. Whichever end is pushed inwards by that pushes
+       the other one as much, so that the two stay equal instead of one of them
+       being cut. The two ends of an axis belong to the same item horizontally,
+       but to the first and the last item vertically, whose edges are where the
+       insets of the menu put them. */
+    const int itemLeft = qRound(devX(bounds.left()));
+    const int itemRight = qRound(devX(bounds.left() + bounds.width()));
+    const int itemTop = qRound(devY(bounds.top()));
+    const int itemBottom = qRound(devY(bounds.top() + bounds.height()));
+    const int firstTop = qRound(devY(panel.top() + getMenuInset(true)));
+    const int lastBottom = qRound(devY(panel.top() + panel.height()
+                                       - getMenuInset(false)));
+    const int askedH = qRound(endLeft*toDev.m11());
+    const int askedTop = qRound(endTop*toDev.m22());
+    const int askedBottom = qRound(endBottom*toDev.m22());
+    const int pushedH = qMax(0, qMax(itemLeft - devLeft - askedH,
+                                     devRight - itemRight - qRound(endRight*toDev.m11())));
+    const int pushedV = qMax(0, qMax(firstTop - devTop - askedTop,
+                                     devBottom - lastBottom - askedBottom));
+
+    if (isEndSpace(endRight, endLeft))
+    {
+      snapped.setLeft(qMax(ownX(devLeft + askedH + pushedH), ownX(itemLeft)));
+      snapped.setRight(qMin(ownX(devRight - askedH - pushedH), ownX(itemRight)));
+    }
+    if (isEndSpace(r.top() - static_cast<qreal>(panel.top()), endTop))
+      snapped.setTop(qMax(ownY(devTop + askedTop + pushedV), ownY(itemTop)));
+    if (isEndSpace(static_cast<qreal>(panel.top() + panel.height()) - r.bottom(),
+                   endBottom))
+    {
+      snapped.setBottom(qMin(ownY(devBottom - askedBottom - pushedV), ownY(itemBottom)));
+    }
+  }
+  r = snapped;
+  if (!r.isValid()) return;
 
   const qreal radius = qMin(snapToDevice(tspec_.menu_highlight_radius, pixelRatio),
                             qMin(r.width(), r.height())/static_cast<qreal>(2));
@@ -934,12 +1042,7 @@ void Style::drawMenuOutline(QPainter *painter, const QRect &bounds) const
   qreal pixelRatio = painter->device() ? painter->device()->devicePixelRatioF()
                                        : qApp->devicePixelRatio();
   pixelRatio = qMax(pixelRatio, static_cast<qreal>(1));
-  drawMenuOutline(painter,
-                  QRect(qRound(static_cast<qreal>(bounds.left())*pixelRatio),
-                        qRound(static_cast<qreal>(bounds.top())*pixelRatio),
-                        qRound(static_cast<qreal>(bounds.width())*pixelRatio),
-                        qRound(static_cast<qreal>(bounds.height())*pixelRatio)),
-                  pixelRatio);
+  drawMenuOutline(painter, deviceRect(bounds, pixelRatio), pixelRatio);
 }
 
 void Style::drawMenuOutline(QPainter *painter, const QRect &devBounds,
@@ -984,10 +1087,7 @@ void Style::drawShadowedMenuPanel(QPainter *painter, const QRect &bounds) const
                                        : qApp->devicePixelRatio();
   pixelRatio = qMax(pixelRatio, static_cast<qreal>(1));
 
-  const QRect devR(qRound(static_cast<qreal>(R.left())*pixelRatio),
-                   qRound(static_cast<qreal>(R.top())*pixelRatio),
-                   qRound(static_cast<qreal>(R.width())*pixelRatio),
-                   qRound(static_cast<qreal>(R.height())*pixelRatio));
+  const QRect devR = deviceRect(R, pixelRatio);
   const int depthDev = qRound(static_cast<qreal>(depth)*pixelRatio);
 
   int side = 0;
@@ -1054,10 +1154,7 @@ bool Style::drawRoundedMenuPanel(QPainter *painter, const QRect &bounds,
   qreal pixelRatio = painter->device() ? painter->device()->devicePixelRatioF()
                                        : qApp->devicePixelRatio();
   pixelRatio = qMax(pixelRatio, static_cast<qreal>(1));
-  const QRect dev(qRound(static_cast<qreal>(bounds.left())*pixelRatio),
-                  qRound(static_cast<qreal>(bounds.top())*pixelRatio),
-                  qRound(static_cast<qreal>(bounds.width())*pixelRatio),
-                  qRound(static_cast<qreal>(bounds.height())*pixelRatio));
+  const QRect dev = deviceRect(bounds, pixelRatio);
   const QPixmap panel = menuPanelPixmap(fspec, ispec, dev.size(), pixelRatio);
   if (panel.isNull()) return false;
   painter->drawPixmap(QRectF(static_cast<qreal>(dev.left())/pixelRatio,
@@ -1068,15 +1165,10 @@ bool Style::drawRoundedMenuPanel(QPainter *painter, const QRect &bounds,
   return true;
 }
 
-void Style::drawMenuOutlineOverItem(QPainter *painter, const QRect &itemRect,
-                                    const QWidget *widget) const
+bool Style::menuPanelRect(const QWidget *widget, QRect &R, bool *hasShadow) const
 {
-  if (widget == nullptr || !itemRect.isValid()
-      || tspec_.menu_outline_width + tspec_.menu_inner_outline_width
-         <= static_cast<qreal>(0))
-  {
-    return;
-  }
+  if (hasShadow) *hasShadow = false;
+  if (widget == nullptr) return false;
 
   /* The rectangle of the popup, in the coordinates of the painter, and the
      popup itself, whose translucency decides how its panel is drawn. */
@@ -1091,39 +1183,57 @@ void Style::drawMenuOutlineOverItem(QPainter *painter, const QRect &itemRect,
   { /* The items of a combo popup are drawn by a delegate, on the viewport of
        its view, and the widget that is given here is the combo box itself
        (-> QComboMenuDelegate::paint). Its container is inset by its frame, so
-       that the outlines are inside the viewport. */
-    if (!tspec_.combo_menu) return;
+       that the borders are inside the viewport. */
+    if (!tspec_.combo_menu) return false;
     QAbstractItemView *view = combo->view();
     QWidget *vp = view ? view->viewport() : nullptr;
     QWidget *container = view ? view->parentWidget() : nullptr;
     if (vp == nullptr || container == nullptr
         || !container->inherits("QComboBoxPrivateContainer"))
     {
-      return;
+      return false;
     }
     popup = container;
     popupRect = QRect(-vp->mapTo(container, QPoint(0,0)), container->size());
   }
-  else return;
-  if (!popupRect.isValid()) return;
+  else return false;
+  if (!popupRect.isValid()) return false;
+
+  /* A shadow is cast around the borders, inside the margin that
+     "realMenuShadow_" reserves; without one, they are the whole rectangle. */
+  const bool shadow(!tspec_.shadowless_popup && !noComposite_
+                    && menuShadow_.count() == 4
+                    && translucentWidgets_.contains(popup)
+                    /* detached menus may come here (-> setSurfaceFormat) */
+                    && !popup->testAttribute(Qt::WA_X11NetWmWindowTypeMenu));
+  if (hasShadow) *hasShadow = shadow;
+  R = popupRect;
+  if (shadow && realMenuShadow_.count() == 4)
+  {
+    R = popupRect.marginsRemoved(QMargins(realMenuShadow_.at(0), realMenuShadow_.at(1),
+                                          realMenuShadow_.at(2), realMenuShadow_.at(3)));
+  }
+  return R.isValid();
+}
+
+void Style::drawMenuOutlineOverItem(QPainter *painter, const QRect &itemRect,
+                                    const QWidget *widget) const
+{
+  if (widget == nullptr || !itemRect.isValid()
+      || tspec_.menu_outline_width + tspec_.menu_inner_outline_width
+         <= static_cast<qreal>(0))
+  {
+    return;
+  }
 
   /* The outlines are drawn with a rendered shadow -- around the menu, which
      leaves the space that "realMenuShadow_" reserves -- or with no shadow at
      all, inside the whole rectangle. They aren't drawn with the SVG shadow
      elements, which have their own borders (-> PE_PanelMenu). */
-  const bool hasShadow(!tspec_.shadowless_popup && !noComposite_
-                       && menuShadow_.count() == 4
-                       && translucentWidgets_.contains(popup)
-                       /* detached menus may come here (-> setSurfaceFormat) */
-                       && !popup->testAttribute(Qt::WA_X11NetWmWindowTypeMenu));
+  QRect R;
+  bool hasShadow = false;
+  if (!menuPanelRect(widget, R, &hasShadow)) return;
   if (hasShadow && !renderedMenuShadow_) return;
-  QRect R = popupRect;
-  if (hasShadow)
-  {
-    const int depth = realMenuShadow_.at(0);
-    R = popupRect.marginsRemoved(QMargins(depth,depth,depth,depth));
-    if (!R.isValid()) return;
-  }
 
   /* nothing to do if the item can't reach the outlines */
   const int reach = static_cast<int>(tspec_.menu_outline_width

@@ -6046,7 +6046,7 @@ void Style::drawControl(QStyle::ControlElement element,
             }
             else if (hlCol.isValid())
             { // a rounded rectangle, drawn without any SVG element
-              drawMenuHighlight(painter,option->rect,hlCol);
+              drawMenuHighlight(painter,option->rect,hlCol,widget);
             }
             else
             {

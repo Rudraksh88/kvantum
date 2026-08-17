@@ -270,11 +270,17 @@ class Style : public QCommonStyle {
        so that the item can reach the borders of the menu. */
     void drawMenuOutlineOverItem(QPainter *painter, const QRect &itemRect,
                                  const QWidget *widget) const;
+    /* The borders of the menu (or combo popup) that draws the given item, in the
+       coordinates of the painter that draws it and without the margin that a
+       shadow reserves. It is what the space at the ends of the popup is measured
+       from. Returns false if the widget doesn't have such a popup. */
+    bool menuPanelRect(const QWidget *widget, QRect &R,
+                       bool *hasShadow = nullptr) const;
     /* Draw the highlight of a menu item and a menu separator without any SVG
        element, so that they can reach the borders of a menu with spread items
        and have a corner radius of their own. */
     void drawMenuHighlight(QPainter *painter, const QRect &bounds,
-                           const QColor &color) const;
+                           const QColor &color, const QWidget *widget) const;
     void drawMenuSeparator(QPainter *painter, const QRect &bounds,
                            const QColor &color) const;
 
