@@ -468,6 +468,54 @@ geometry, not new machinery:
 
 ---
 
+## 10. Sync the blur mask's corner radius with the theme — **not started**
+
+The compositor masks a menu's blurred backdrop with `MenuRadius`
+(`[Effect-better-blur-dx]` in `kwinrc`), and the style paints the menu with
+`menu_radius` (the theme's kvconfig). Nothing keeps the two equal, so they drift
+silently: a `menu_radius` bumped to 30 left the blur at the configured 8, and the
+two had already been 9 against 8 before anyone changed either. Only the style's
+value is visible while editing a theme, and the mismatch shows as blur that
+leads or lags the painted corner.
+
+The split itself is settled and stays (see §1): there's no Wayland protocol for a
+client to hand its corner radius over, `window()->borderRadius()` is only ever
+set by decorations, and deriving the radius from the blur region was rejected
+because the region is integer-quantized and carries Kvantum's `radius + 1`
+margin. So this is about removing the *hand-copying*, not about sending the
+value at runtime.
+
+**Sketch.** In `BBDX::WindowManager::reconfigure()`, when `MenuRadius` is unset
+(as opposed to explicitly `0`, which means "leave menus alone"), read the active
+Kvantum theme and take its `menu_radius`:
+
+1. `~/.config/Kvantum/kvantum.kvconfig` → `[General] theme=`
+2. `~/.config/Kvantum/<theme>/<theme>.kvconfig` → `[General] menu_radius=`
+   (falling back to the installed theme dir, then to leaving menus unmasked)
+3. clamp as `menuRadius()` already does, `[0, 64]`
+
+An explicit `MenuRadius` keeps winning, so nothing about the current setup
+changes until the key is removed.
+
+**Cost to weigh before doing it.** It puts a Kvantum-specific config path and
+file format inside a general-purpose KWin effect, and it only refreshes on
+`reconfigureEffect` — editing the theme still needs a reconfigure, so this
+removes a *wrong value*, not a manual step. A `KDirWatch` on the theme file would
+remove the step too, at the cost of a watcher the effect otherwise doesn't need.
+
+**Where.** `~/Desktop/kwin-effects-better-blur-dx-2.2.0`, branch
+`feat/settings-ui-latest` — `src/window_manager.cpp` (`reconfigure`) and the
+`MenuRadius` comment in `src/blur.kcfg`. Nothing in this repo changes.
+
+Until then, keep them equal by hand:
+
+```sh
+kwriteconfig6 --file kwinrc --group Effect-better-blur-dx --key MenuRadius <menu_radius>
+qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.reconfigureEffect better_blur_dx
+```
+
+---
+
 ## Notes for whoever picks this up
 
 - The style sources are **duplicated by hand**: every change to
