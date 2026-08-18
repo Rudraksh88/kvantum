@@ -1008,6 +1008,51 @@ void Style::drawVibrantFill(QPainter *painter, const QRectF &rect,
   addLayer(painter, rect, layer);
 }
 
+/* The color a hint is drawn with, which a section heading shares: what the
+   theme named for a shortcut, or the disabled text color. */
+QColor Style::menuHintColor() const
+{
+  QColor col;
+  if (!tspec_.menu_shortcut_color.isEmpty())
+    col = getFromRGBA(tspec_.menu_shortcut_color);
+  if (!col.isValid())
+    col = getFromRGBA(cspec_.disabledTextColor);
+  return col;
+}
+
+void Style::drawMenuSection(QPainter *painter, const QRect &bounds,
+                            const QFont &base, const QString &text,
+                            const frame_spec &fspec, const label_spec &lspec) const
+{
+  if (text.isEmpty() || !bounds.isValid()) return;
+
+  const QColor col = menuHintColor();
+  if (!col.isValid()) return;
+
+  /* The heading spans the contents of an entry, which is what a separator spans
+     too, so that the two line up with each other and with what they separate. */
+  const QRect r = labelRect(bounds,fspec,lspec);
+  if (!r.isValid()) return;
+
+  /* A heading can't be picked, so it has no mnemonic to underline; the '&' of
+     one is dropped rather than drawn. */
+  const int talign = Qt::AlignVCenter | Qt::AlignLeft
+                     | Qt::TextSingleLine | Qt::TextHideMnemonic;
+
+  painter->save();
+  painter->setFont(menuSectionFont(base));
+  const QString txt = QFontMetrics(painter->font())
+                        .elidedText(text, Qt::ElideRight, r.width());
+  if (tspec_.menu_vibrancy)
+    drawVibrantText(painter,r,talign,txt,col);
+  else
+  {
+    painter->setPen(col);
+    painter->drawText(r,talign,txt);
+  }
+  painter->restore();
+}
+
 void Style::drawMenuSeparator(QPainter *painter, const QRect &bounds,
                               const QColor &color) const
 {

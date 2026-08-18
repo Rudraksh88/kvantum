@@ -808,6 +808,19 @@ theme_spec ThemeConfig::getThemeSpec()
   v = getValue(KSL("General"),KSL("menu_separator_thickness"));
   r.menu_separator_thickness = qBound(static_cast<qreal>(0),v.toReal(),static_cast<qreal>(8));
 
+  v = getValue(KSL("General"),KSL("menu_section_font_scale"));
+  if (v.isValid())
+    r.menu_section_font_scale = qBound(static_cast<qreal>(0.5),v.toReal(),static_cast<qreal>(2));
+  v = getValue(KSL("General"),KSL("menu_section_bold"));
+  if (v.isValid())
+    r.menu_section_bold = v.toBool();
+  v = getValue(KSL("General"),KSL("menu_section_letter_spacing"));
+  if (v.isValid())
+    r.menu_section_letter_spacing = qBound(static_cast<qreal>(-2),v.toReal(),static_cast<qreal>(8));
+  v = getValue(KSL("General"),KSL("menu_section_vpadding"));
+  if (v.isValid())
+    r.menu_section_vpadding = qBound(0,v.toInt(),32);
+
   v = getValue(KSL("General"),KSL("menu_disabled_opacity"));
   if (v.isValid())
     r.menu_disabled_opacity = qBound(static_cast<qreal>(0),v.toReal(),static_cast<qreal>(1));

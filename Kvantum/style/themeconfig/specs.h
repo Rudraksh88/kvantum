@@ -210,6 +210,15 @@ typedef struct {
   /* the thickness of a manually drawn menu separator, in pixels; zero means a
      single device pixel, as before */
   qreal menu_separator_thickness;
+  /* The heading of a menu section -- what QMenu::addSection() names, which is a
+     separator that carries a text and whose text was dropped until now. It is
+     drawn in the color and the vibrancy of a hint, so that it reads as
+     structure and not as an entry that can be picked, and these give it the
+     size and the weight that set it apart from the entries under it. */
+  qreal menu_section_font_scale;      // of the menu font
+  bool menu_section_bold;
+  qreal menu_section_letter_spacing;  // in pixels, added between the letters
+  int menu_section_vpadding;          // above and under the heading
   /* The opacity of a disabled menu entry, between 0 and 1; a negative value
      means that the theme decides, as before. When it is set, a disabled entry
      and its shortcut are drawn in the color of a shortcut hint
@@ -619,6 +628,10 @@ static inline void default_theme_spec(theme_spec &tspec) {
   tspec.menu_vibrancy_brightness = static_cast<qreal>(8.8);
   tspec.menu_vibrancy_contrast = static_cast<qreal>(7);
   tspec.menu_separator_thickness = static_cast<qreal>(0);
+  tspec.menu_section_font_scale = static_cast<qreal>(0.9);
+  tspec.menu_section_bold = true;
+  tspec.menu_section_letter_spacing = static_cast<qreal>(0.3);
+  tspec.menu_section_vpadding = 4;
   tspec.menu_disabled_opacity = static_cast<qreal>(-1);
   tspec.menu_max_height = 0;
   tspec.menu_separator_height = 10;

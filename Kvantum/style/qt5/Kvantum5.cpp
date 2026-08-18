@@ -907,6 +907,33 @@ int Style::getExtraMenuInset(bool top) const
   return qMax(0, getMenuInset(top) - getMenuVMargin());
 }
 
+/* The font of a section heading, from the font the menu is drawn with. */
+QFont Style::menuSectionFont(const QFont &base) const
+{
+  QFont f(base);
+  /* A style name pins the face, and then the weight is silently ignored; the
+     fonts of a desktop carry one (a menu font may end in "SemiBold"), so it has
+     to be cleared before the weight can be asked for. */
+  if (tspec_.menu_section_bold)
+  {
+    f.setStyleName(QString());
+    f.setWeight(QFont::Bold);
+  }
+  if (tspec_.menu_section_font_scale != static_cast<qreal>(1))
+  { // a font gives its size in points or in pixels, never in both
+    if (f.pointSizeF() > static_cast<qreal>(0))
+      f.setPointSizeF(f.pointSizeF() * tspec_.menu_section_font_scale);
+    else if (f.pixelSize() > 0)
+    {
+      f.setPixelSize(qMax(1, qRound(static_cast<qreal>(f.pixelSize())
+                                    * tspec_.menu_section_font_scale)));
+    }
+  }
+  if (tspec_.menu_section_letter_spacing != static_cast<qreal>(0))
+    f.setLetterSpacing(QFont::AbsoluteSpacing, tspec_.menu_section_letter_spacing);
+  return f;
+}
+
 int Style::getMenuMargin(bool horiz) const
 {
   int margin = 0;
@@ -5986,7 +6013,14 @@ void Style::drawControl(QStyle::ControlElement element,
         if (combo != nullptr)
           lspec.tispace = qMin(lspec.tispace, 6);
 
-        if (opt->menuItemType == QStyleOptionMenuItem::Separator)
+        if (opt->menuItemType == QStyleOptionMenuItem::Separator
+            && !opt->text.isEmpty())
+        { /* A separator that carries a text is the heading of a section
+             (-> QMenu::addSection); the line belongs to a separator that says
+             nothing, and drawing one here would cut the heading in two. */
+          drawMenuSection(painter,option->rect,opt->font,opt->text,fspec,lspec);
+        }
+        else if (opt->menuItemType == QStyleOptionMenuItem::Separator)
         {
           /* A separator that is drawn with an SVG element can't reach the
              borders of a menu whose items are spread, because the element has
@@ -14877,7 +14911,18 @@ QSize Style::sizeFromContents(QStyle::ContentsType type,
            with iconless menus, so that its items need the icon column */
         const bool iconlessMenu = hspec_.iconless_menu && !menuHasAppIcons(widget);
 
-        if (opt->menuItemType == QStyleOptionMenuItem::Separator)
+        if (opt->menuItemType == QStyleOptionMenuItem::Separator
+            && !opt->text.isEmpty())
+        { /* the heading of a section, which needs the room of its own text and
+             not the height of a line (-> drawMenuSection) */
+          const QFontMetrics fm(menuSectionFont(opt->font));
+          s = QSize(fm.horizontalAdvance(opt->text)
+                      + fspec.left+fspec.right + lspec.left+lspec.right,
+                    fm.height() + 2*tspec_.menu_section_vpadding
+                      + fspec.top+fspec.bottom + lspec.top+lspec.bottom);
+          s.setWidth(qMax(s.width(), contentsSize.width()));
+        }
+        else if (opt->menuItemType == QStyleOptionMenuItem::Separator)
           s = QSize(contentsSize.width(), tspec_.menu_separator_height);
         else
         {

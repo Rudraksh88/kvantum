@@ -283,6 +283,13 @@ class Style : public QCommonStyle {
                            const QColor &color, const QWidget *widget) const;
     void drawMenuSeparator(QPainter *painter, const QRect &bounds,
                            const QColor &color) const;
+    /* The color of a menu hint, which a section heading is drawn with too. */
+    QColor menuHintColor() const;
+    /* Draw the heading of a menu section, in place of the separator that
+       carries it (-> QMenu::addSection). */
+    void drawMenuSection(QPainter *painter, const QRect &bounds,
+                         const QFont &base, const QString &text,
+                         const frame_spec &fspec, const label_spec &lspec) const;
 
     /* Draw a menu (or combo popup) panel with a rendered shadow around it.
        The shadow occupies the margin that "realMenuShadow_" reserves. */
@@ -395,6 +402,8 @@ class Style : public QCommonStyle {
     int getMenuInset(bool top) const;
     int getMenuVMargin() const;
     int getExtraMenuInset(bool top) const;
+    /* The font of a menu section heading, made from the font of the menu. */
+    QFont menuSectionFont(const QFont &base) const;
     /* Get menu margins, including its shadow. */
     int getMenuMargin(bool horiz) const;
     /* Get pure shadow dimensions of menus/tooltips (when compositing is available). */
