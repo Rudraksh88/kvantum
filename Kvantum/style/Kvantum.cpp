@@ -14371,6 +14371,11 @@ int Style::styleHint(QStyle::StyleHint hint,
     case SH_ToolBar_Movable : return false;
 
     case SH_ToolButton_PopupDelay : return 250;
+    /* Without this, QMenu drops the text of a separator before the style ever
+       sees it, and the heading of a section (-> QMenu::addSection) can't be
+       drawn -- see drawMenuSection(), which is unreachable while this is
+       false, as it is in QCommonStyle. */
+    case SH_Menu_SupportsSections : return true;
     case SH_Menu_SubMenuPopupDelay : return tspec_.submenu_delay;
     case SH_Menu_Scrollable : {
       if (widget && widget->testAttribute(Qt::WA_StyleSheetTarget)) // not drawn by Kvantum
