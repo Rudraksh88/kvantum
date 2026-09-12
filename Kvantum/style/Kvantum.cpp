@@ -13661,6 +13661,12 @@ void Style::drawComplexControl(QStyle::ComplexControl control,
 
 int Style::pixelMetric(QStyle::PixelMetric metric, const QStyleOption *option, const QWidget *widget) const
 {
+  /* QMainWindow asks for PM_ToolBarIconSize during its construction. This is
+     earlier than QMenuBar's first styleHint() call; a native global menubar
+     may create the main window's surface between the two calls. */
+  if (metric == PM_ToolBarIconSize && qobject_cast<const QMainWindow*>(widget))
+    setSurfaceFormat(widget);
+
   switch (metric) {
     case PM_ButtonDefaultIndicator : return 0;
 
