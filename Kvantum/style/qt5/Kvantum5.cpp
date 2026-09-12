@@ -14935,7 +14935,11 @@ QSize Style::sizeFromContents(QStyle::ContentsType type,
         { /* the heading of a section, which needs the room of its own text and
              not the height of a line (-> drawMenuSection) */
           const QFontMetrics fm(menuSectionFont(opt->font));
-          s = QSize(fm.horizontalAdvance(opt->text)
+          /* The advance is rounded and the elision isn't: a heading whose
+             advance is 23.4px is elided in a room of 23px. The bounding rect
+             is rounded up and so is enough (Qt sizes its items by it too). */
+          s = QSize(qMax(fm.horizontalAdvance(opt->text),
+                         fm.boundingRect(opt->text).width())
                       + fspec.left+fspec.right + lspec.left+lspec.right,
                     fm.height() + 2*tspec_.menu_section_vpadding
                       + fspec.top+fspec.bottom + lspec.top+lspec.bottom);
