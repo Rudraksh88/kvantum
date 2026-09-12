@@ -283,6 +283,12 @@ class Style : public QCommonStyle {
                            const QColor &color, const QWidget *widget) const;
     void drawMenuSeparator(QPainter *painter, const QRect &bounds,
                            const QColor &color) const;
+    /* Draw a separator item of a menu: with the color the theme named for it,
+       aligned with the contents of the items, or else with the SVG element. */
+    void drawMenuSeparatorItem(QPainter *painter, const QRect &bounds,
+                               const frame_spec &fspec, const label_spec &lspec,
+                               const indicator_spec &dspec,
+                               const QWidget *widget, bool combo) const;
     /* The color of a menu hint, which a section heading is drawn with too. */
     QColor menuHintColor() const;
     /* Draw the heading of a menu section, in place of the separator that
@@ -404,6 +410,9 @@ class Style : public QCommonStyle {
     int getExtraMenuInset(bool top) const;
     /* The font of a menu section heading, made from the font of the menu. */
     QFont menuSectionFont(const QFont &base) const;
+    /* Whether the heading of the section named by this text needs a rule over
+       it, i.e. it is neither the first entry of the menu nor after a separator. */
+    bool menuSectionNeedsRule(const QWidget *widget, const QString &text) const;
     /* Get menu margins, including its shadow. */
     int getMenuMargin(bool horiz) const;
     /* Get pure shadow dimensions of menus/tooltips (when compositing is available). */

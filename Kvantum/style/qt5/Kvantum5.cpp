@@ -934,6 +934,40 @@ QFont Style::menuSectionFont(const QFont &base) const
   return f;
 }
 
+/* Whether the heading of a section needs a rule over it. It is set apart from
+   what comes before it the way a separator sets apart what it separates, so it
+   gets a line of its own unless one is there already: the first entry of a menu
+   has the border of the menu over it and a separator right before the heading
+   has drawn its line. Hidden entries don't count -- Qt leaves them out of the
+   menu -- and neither does a separator that only has an icon, which is drawn
+   as a plain line here (-> CE_MenuItem). The style option doesn't say which
+   action a heading belongs to, so it is found by its text; headings that share
+   one are given the rule as soon as one of them needs it, so that the sizing
+   and the drawing can't disagree. */
+bool Style::menuSectionNeedsRule(const QWidget *widget, const QString &text) const
+{
+  const QMenu *menu = qobject_cast<const QMenu*>(widget);
+  if (menu == nullptr || text.isEmpty()) return false;
+  const QList<QAction*> actions = menu->actions();
+  for (int i = 0; i < actions.count(); ++i)
+  {
+    const QAction *a = actions.at(i);
+    if (!a->isSeparator() || !a->isVisible() || a->text() != text) continue;
+    const QAction *before = nullptr;
+    for (int j = i - 1; j >= 0; --j)
+    {
+      if (actions.at(j)->isVisible())
+      {
+        before = actions.at(j);
+        break;
+      }
+    }
+    if (before != nullptr && !(before->isSeparator() && before->text().isEmpty()))
+      return true;
+  }
+  return false;
+}
+
 int Style::getMenuMargin(bool horiz) const
 {
   int margin = 0;
@@ -6016,49 +6050,23 @@ void Style::drawControl(QStyle::ControlElement element,
         if (opt->menuItemType == QStyleOptionMenuItem::Separator
             && !opt->text.isEmpty())
         { /* A separator that carries a text is the heading of a section
-             (-> QMenu::addSection); the line belongs to a separator that says
-             nothing, and drawing one here would cut the heading in two. */
-          drawMenuSection(painter,option->rect,opt->font,opt->text,fspec,lspec);
+             (-> QMenu::addSection); a line through it would cut the heading in
+             two. The line goes over it instead, in the strip that CT_MenuItem
+             reserves for it, when nothing else sets the section apart from
+             what comes before it (-> menuSectionNeedsRule), and it is drawn as
+             a separator is, so that the two can't be told apart. */
+          QRect r = option->rect;
+          if (menuSectionNeedsRule(widget,opt->text))
+          {
+            QRect ruleRect = r;
+            ruleRect.setHeight(qMin(tspec_.menu_separator_height, r.height()));
+            drawMenuSeparatorItem(painter,ruleRect,fspec,lspec,dspec,widget,combo != nullptr);
+            r.setTop(ruleRect.bottom() + 1);
+          }
+          drawMenuSection(painter,r,opt->font,opt->text,fspec,lspec);
         }
         else if (opt->menuItemType == QStyleOptionMenuItem::Separator)
-        {
-          /* A separator that is drawn with an SVG element can't reach the
-             borders of a menu whose items are spread, because the element has
-             its own transparent margins. So, it can also be drawn here. */
-          const QColor sepCol = getFromRGBA(tspec_.menu_separator_color);
-          if (sepCol.isValid())
-          {
-            /* When the items are spread, it reaches the borders of the menu, as
-               the SVG element can't. Otherwise it is aligned with the contents
-               of an item -- from 2px before the column an item starts with (its
-               check mark, its icon or its text, whichever comes first) to 2px
-               after the end of its shortcut hint -- so that it separates the
-               list instead of cutting the menu in two. */
-            QRect sepRect = option->rect;
-            if (!tspec_.spread_menuitems)
-            {
-              const QRect cr = labelRect(option->rect,fspec,lspec);
-              if (cr.isValid())
-              {
-                const int l = qMax(option->rect.left(), cr.left()-2);
-                const int r = qMin(option->rect.right(), cr.right()+2);
-                if (l < r)
-                {
-                  sepRect.setLeft(l);
-                  sepRect.setRight(r);
-                }
-              }
-            }
-            drawMenuSeparator(painter,sepRect,sepCol);
-            drawMenuOutlineOverItem(painter,option->rect,widget);
-          }
-          else
-          {
-            renderElement(painter,dspec.element+"-separator",option->rect);
-            if (combo != nullptr) // its delegate covers the whole item
-              drawMenuOutlineOverItem(painter,option->rect,widget);
-          }
-        }
+          drawMenuSeparatorItem(painter,option->rect,fspec,lspec,dspec,widget,combo != nullptr);
         //else if (opt->menuItemType == QStyleOptionMenuItem::TearOff)
           //renderElement(painter,dspec.element+"-tearoff",option->rect,20,0);
         else
@@ -14931,6 +14939,8 @@ QSize Style::sizeFromContents(QStyle::ContentsType type,
                       + fspec.left+fspec.right + lspec.left+lspec.right,
                     fm.height() + 2*tspec_.menu_section_vpadding
                       + fspec.top+fspec.bottom + lspec.top+lspec.bottom);
+          if (menuSectionNeedsRule(widget,opt->text))
+            s.rheight() += tspec_.menu_separator_height; // the rule over it (-> CE_MenuItem)
           s.setWidth(qMax(s.width(), contentsSize.width()));
         }
         else if (opt->menuItemType == QStyleOptionMenuItem::Separator)
