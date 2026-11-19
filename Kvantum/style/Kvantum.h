@@ -261,6 +261,16 @@ class Style : public QCommonStyle {
        pixels, so that its frame has no seams with a fractional scale factor. */
     QPixmap menuPanelPixmap(const frame_spec &fspec, const interior_spec &ispec,
                             const QSize &dev, qreal pixelRatio) const;
+    /* Whether the menu has outlines to draw; in a glass menu, the inner one is
+       replaced by the light of the glass. */
+    bool hasMenuOutlines() const;
+    /* Add the light of a glass menu ("menu_outline_style=glass") to the color
+       channels of "img", whose pixel (0,0) is at "origin" in a menu of
+       "menuDev" device pixels: its glow and rim on the surface of the menu,
+       where the alpha is kept, or only its rim in a transparent layer that is
+       added over a menu item. */
+    void addMenuGlassLight(QImage &img, const QPoint &origin, const QSize &menuDev,
+                           qreal pixelRatio, bool onSurface) const;
     /* Draw the menu outlines inside the given menu rectangle, the outer one
        being its outermost ring, in logical or in device pixels. */
     void drawMenuOutline(QPainter *painter, const QRect &bounds) const;
@@ -275,7 +285,8 @@ class Style : public QCommonStyle {
        shadow reserves. It is what the space at the ends of the popup is measured
        from. Returns false if the widget doesn't have such a popup. */
     bool menuPanelRect(const QWidget *widget, QRect &R,
-                       bool *hasShadow = nullptr) const;
+                       bool *hasShadow = nullptr,
+                       bool *translucent = nullptr) const;
     /* Draw the highlight of a menu item and a menu separator without any SVG
        element, so that they can reach the borders of a menu with spread items
        and have a corner radius of their own. */

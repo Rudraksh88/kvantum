@@ -516,6 +516,51 @@ qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.reconfigureEffect better_blur_
 
 ---
 
+## 11. Liquid Glass outline — done (2026-11-20), **not yet deployed**
+
+`menu_outline_style=glass` replaces the double outline with the glass of the
+dock's Grid panel (Surfboard, `~/dev/svelte-dock`,
+`stacks/native/tooltippaint.cpp`, `Paint::bellRim`): a crisp rim and a soft glow
+*added* to the menu surface's colour channels with its alpha untouched
+(plus-lighter, like the vibrant hints), over a dark ring that is fainter along
+the top and bottom than at the sides. The reference look is the user's Grid
+screenshot; macOS 26/27 menus differ mainly because their blur is more
+see-through.
+
+**Port, not copy.** The dock strokes contour bands with cairo and reads them
+back; here each device pixel's light comes from its distance to the menu's
+rounded rectangle, with the profile averaged over the pixel and multiplied by
+the dock's band overlap (`(step + 0.5) / step`), so the dock's numbers carry
+over. Measured against the Grid on the same 2x screen: rim +90/+36 over the
+fill vs the Grid's +60/+41, glow +13 fading over ~20 logical px vs +11.
+
+**What differs from the Grid on purpose.** The Grid fades its side rim to zero
+at mid-height (`kSideRim * |2t - 1|`); a macOS menu keeps a faint one, so
+`menu_glass_side_rim_middle` (0.15) sets a floor and
+`menu_glass_side_rim_curve` the shape between it and `menu_glass_side_rim`.
+The dock's hard-coded constants (`kBellEnds`, `kSideRim`, `kGlowFalloff`) are
+keys here too.
+
+**Where it lives.**
+- The light is baked into the cached per-size panel pixmap
+  (`menuPanelPixmap` → `addMenuGlassLight`), so glass forces the pixmap path.
+- The ring is the outer outline tile band with a per-column side-emphasis
+  factor (a fixed-pixel ramp, so the 9-slice tiles stay valid); the inner
+  outline is skipped.
+- `drawMenuOutlineOverItem` adds the rim alone (no glow) over a highlight that
+  reaches the border, from a layer with alpha 0 composited with `Plus`.
+
+**Verified** with the offscreen probes (menu and combo popup), scale factors
+1–3 including 1.25/1.5/1.75/2.5: no light outside the shape, no doubling of the
+rim or ring in combo popups, rim redrawn over a spread opaque highlight. An
+uncached panel costs ~2 ms more at 2x and ~8 ms at 3x.
+
+**To deploy:** `sudo cmake --install build`, then set the keys in the theme
+(see `Kvantum/doc/Theme-Config`, `menu_outline_style` and `menu_glass_*`) and
+restart the app (or plasmashell for global-menu/Chromium menus).
+
+---
+
 ## Notes for whoever picks this up
 
 - The style sources are **duplicated by hand**: every change to

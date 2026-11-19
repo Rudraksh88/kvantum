@@ -550,6 +550,10 @@ QPixmap Style::menuOutlineTiles(const frame_spec &fspec, const interior_spec &is
   const qreal w2 = qBound(static_cast<qreal>(0), tspec_.menu_inner_outline_width, static_cast<qreal>(8));
   if (w1 + w2 <= static_cast<qreal>(0)) return QPixmap();
 
+  /* a glass menu has its light where the inner outline would be */
+  const bool glass = tspec_.menu_glass;
+  if (glass && w1 <= static_cast<qreal>(0)) return QPixmap();
+
   QColor col1 = getFromRGBA(tspec_.menu_outline_color);
   QColor col2 = getFromRGBA(tspec_.menu_inner_outline_color);
   if (!col1.isValid()) col1 = QColor(0, 0, 0, 96);
@@ -560,7 +564,7 @@ QPixmap Style::menuOutlineTiles(const frame_spec &fspec, const interior_spec &is
      rounding widened the outline. That way, a fractional width gives a real
      hairline whenever the scale factor allows it. */
   int e1 = 0, e2 = 0;
-  outlineWidths(w1, w2, pixelRatio, e1, e2);
+  outlineWidths(w1, glass ? static_cast<qreal>(0) : w2, pixelRatio, e1, e2);
   if (e1 > 0)
     col1.setAlphaF(col1.alphaF() * qMin(static_cast<qreal>(1),
                                         w1*pixelRatio/static_cast<qreal>(e1)));
@@ -587,11 +591,28 @@ QPixmap Style::menuOutlineTiles(const frame_spec &fspec, const interior_spec &is
   if (cornerSize) *cornerSize = side;
   if (padding) *padding = pad;
 
-  const QString key = QString("kv_menu_outline-%1-%2-%3-%4-%5-%6-%7-%8-%9")
+  /* With glass, the dark ring is fainter along the top and bottom than at the
+     sides, as the dock draws it: its opacity goes from that of its color at
+     the left and right borders to "center strength" times it, over a distance
+     of "corner reach" times the corner radius (plus the width of the ring).
+     That is measured in pixels from each side, so that the stretched middle of
+     the tiles is at the center strength and the tiles stay valid. */
+  const qreal centerStrength = glass ? tspec_.menu_glass_outer_center_strength
+                                     : static_cast<qreal>(1);
+  const qreal ramp = glass
+                     ? qBound(static_cast<qreal>(1),
+                              (tspec_.menu_radius*tspec_.menu_glass_outer_corner_reach + w1)
+                                * pixelRatio,
+                              static_cast<qreal>(c))
+                     : static_cast<qreal>(1);
+
+  const QString key = QString("kv_menu_outline-%1-%2-%3-%4-%5-%6-%7-%8-%9-%10")
                       .arg(reinterpret_cast<quintptr>(this))
                       .arg(fspec.element).arg(ispec.element).arg(fDev)
                       .arg(e1).arg(e2)
-                      .arg(col1.rgba()).arg(col2.rgba()).arg(pixelRatio);
+                      .arg(col1.rgba()).arg(col2.rgba()).arg(pixelRatio)
+                      .arg(glass ? QString("g%1:%2").arg(centerStrength).arg(ramp)
+                                 : QString("d"));
   QPixmap pixmap;
   if (QPixmapCache::find(key, &pixmap))
     return pixmap;
@@ -629,6 +650,27 @@ QPixmap Style::menuOutlineTiles(const frame_spec &fspec, const interior_spec &is
     bp.setCompositionMode(QPainter::CompositionMode_SourceIn);
     bp.fillRect(band.rect(), col1);
     bp.end();
+    if (centerStrength < static_cast<qreal>(1))
+    { // the side emphasis of the glass (see above)
+      const qreal bodyW = static_cast<qreal>(body.width());
+      for (int x = 0; x < band.width(); ++x)
+      {
+        const qreal from = static_cast<qreal>(x - pad) + static_cast<qreal>(0.5);
+        const qreal edge = qMin(from, bodyW - from);
+        const qreal f = static_cast<qreal>(1)
+                        - (static_cast<qreal>(1) - centerStrength)
+                          * qBound(static_cast<qreal>(0), edge/ramp, static_cast<qreal>(1));
+        const int m = qRound(f*static_cast<qreal>(256));
+        if (m >= 256) continue;
+        for (int y = 0; y < band.height(); ++y)
+        {
+          QRgb &px = reinterpret_cast<QRgb*>(band.scanLine(y))[x];
+          if (px == 0) continue;
+          px = qRgba((qRed(px)*m) >> 8, (qGreen(px)*m) >> 8,
+                     (qBlue(px)*m) >> 8, (qAlpha(px)*m) >> 8);
+        }
+      }
+    }
     p.drawImage(QPoint(0,0), band);
   }
   if (e2 > 0)
@@ -648,17 +690,285 @@ QPixmap Style::menuOutlineTiles(const frame_spec &fspec, const interior_spec &is
   return pixmap;
 }
 
+/* The glass of a menu (-> "menu_outline_style=glass") is a port of the glass of
+   Surfboard's Grid panel (its "bell rim", stacks/native/tooltippaint.cpp in
+   the dock), so that a value that is tuned there can be copied here.
+
+   The dock builds its light from contour bands -- the outline of the panel,
+   inset by one more pixel each time and stroked one and a half pixels wide --
+   whose strengths follow a profile across the depth of the light. Here, the
+   same light is worked out for each device pixel from its distance to the
+   border, which is exact for the rounded rectangle of the menu at any scale
+   factor and needs no stroking: the profile is averaged over the pixel,
+   which is what antialiasing the bands does, and multiplied by the overlap of
+   the dock's bands (each band is half a pixel wider than the step between
+   two of them, so that a point is lit by 1.5 of them on average).
+
+   Then, as the dock does it:
+     - the rim falls off linearly, the glow exponentially;
+     - the rim is whole along the top and bottom, its corner arcs included,
+       and along the sides it goes from "side rim" beside the corners to
+       "side rim middle" at mid-height (the dock fades it out completely);
+     - the glow is only at the top and the bottom, fading out downwards and
+       upwards over its own depth, the corner radius and the dark ring;
+     - everything is multiplied by a bell across the width, whose ends are at
+       "bell ends" of its middle;
+     - a faint glow would show contour bands as integers, so the light is
+       dithered, with a noise that only depends on the place of the pixel in
+       the menu, so that a part of the menu that is drawn again matches it. */
+namespace {
+
+struct GlassLight {
+  qreal ratio; // device pixels per logical pixel
+  qreal w, h; // the menu, in device pixels
+  qreal radius; // its corner radius, in device pixels
+  qreal innerEdge; // where the light begins, in device pixels
+  qreal glowDepth, glowGain, glowFalloff; // depths in logical pixels
+  qreal rimDepth, rimGain;
+  qreal glowFade, rimFade; // shares of the height
+  qreal sideRim, sideMiddle, sideCurve;
+  qreal bellEnds;
+  qreal r, g, b; // the color of the light, its alpha included
+};
+
+/* The integral of a profile from the border to "u" (a share of its depth). */
+inline qreal linearIntegral(qreal u)
+{
+  u = qBound(static_cast<qreal>(0), u, static_cast<qreal>(1));
+  return u - u*u/static_cast<qreal>(2);
+}
+/* exp(-k u), shifted and rescaled to go from 1 to 0 without a kink */
+inline qreal falloffIntegral(qreal u, qreal k)
+{
+  u = qBound(static_cast<qreal>(0), u, static_cast<qreal>(1));
+  if (k < static_cast<qreal>(1e-4)) return linearIntegral(u);
+  const qreal end = std::exp(-k);
+  return ((static_cast<qreal>(1) - std::exp(-k*u))/k - u*end)
+         / (static_cast<qreal>(1) - end);
+}
+
+/* The average of a profile over the part of a pixel that is between "s0" and
+   "s1" (logical pixels past the inner edge), the pixel being "len" wide. */
+template <typename F>
+inline qreal profileAverage(qreal s0, qreal s1, qreal len, qreal depth, F integral)
+{
+  if (depth <= static_cast<qreal>(0) || s1 <= static_cast<qreal>(0) || s0 >= depth)
+    return static_cast<qreal>(0);
+  return depth*(integral(s1/depth) - integral(s0/depth))/len;
+}
+
+/* how much of the contour bands overlap (see above) */
+inline qreal bandOverlap(qreal depth)
+{
+  if (depth <= static_cast<qreal>(0)) return static_cast<qreal>(0);
+  const qreal step = depth/std::ceil(depth);
+  return (step + static_cast<qreal>(0.5))/step;
+}
+
+/* The dock's fade at the top and bottom: 1 at either edge, 0 from "fade" in. */
+inline qreal edgeFade(qreal t, qreal fade)
+{
+  if (t <= static_cast<qreal>(0) || t >= static_cast<qreal>(1)) return static_cast<qreal>(1);
+  if (fade <= static_cast<qreal>(1e-9)) return static_cast<qreal>(0);
+  if (t < fade) return static_cast<qreal>(1) - t/fade;
+  if (t > static_cast<qreal>(1) - fade) return (t - (static_cast<qreal>(1) - fade))/fade;
+  return static_cast<qreal>(0);
+}
+
+/* The distance of a point inside a rounded rectangle at (0,0) to its border. */
+inline qreal insideDistance(qreal x, qreal y, qreal w, qreal h, qreal r)
+{
+  const qreal qx = qAbs(x - w/static_cast<qreal>(2)) - (w/static_cast<qreal>(2) - r);
+  const qreal qy = qAbs(y - h/static_cast<qreal>(2)) - (h/static_cast<qreal>(2) - r);
+  const qreal outside = std::hypot(qMax(qx, static_cast<qreal>(0)),
+                                   qMax(qy, static_cast<qreal>(0)));
+  return r - outside - qMin(qMax(qx, qy), static_cast<qreal>(0));
+}
+
+/* triangular dither in (-1, 1) code values, fixed for each pixel of the menu */
+inline quint32 mixBits(quint32 v)
+{
+  v ^= v >> 16; v *= 0x7feb352du; v ^= v >> 15; v *= 0x846ca68bu; v ^= v >> 16;
+  return v;
+}
+inline qreal dither(int x, int y)
+{
+  const quint32 hash = mixBits(static_cast<quint32>(x)*0x9e3779b1u
+                               ^ mixBits(static_cast<quint32>(y) + 0x85ebca77u));
+  return static_cast<qreal>(hash & 0xffffu)/static_cast<qreal>(65536)
+         + static_cast<qreal>(hash >> 16)/static_cast<qreal>(65536)
+         - static_cast<qreal>(1);
+}
+
+/* Adds the light to the color channels of "img", whose pixel (0,0) is at
+   "origin" in the menu, without changing its alpha (it is the dock's
+   plus-lighter). Pixels that are transparent are skipped when "onSurface" is
+   true, so that no light is left outside the menu; otherwise, "img" is a layer
+   whose alpha is zero and that is added to what is under it. */
+void addGlassLight(QImage &img, const QPoint &origin, const GlassLight &L,
+                   bool withGlow, bool onSurface)
+{
+  const bool glowOn = withGlow && L.glowGain > static_cast<qreal>(0)
+                      && L.glowDepth > static_cast<qreal>(0);
+  const bool rimOn = L.rimGain > static_cast<qreal>(0) && L.rimDepth > static_cast<qreal>(0);
+  if (!glowOn && !rimOn) return;
+  const qreal len = static_cast<qreal>(1)/L.ratio; // a pixel, in logical pixels
+  const qreal half = static_cast<qreal>(0.5);
+  const qreal glowReach = L.innerEdge + (glowOn ? L.glowDepth*L.ratio : 0) + 1;
+  const qreal rimReach = L.innerEdge + (rimOn ? L.rimDepth*L.ratio : 0) + 1;
+
+  /* the bell, for each column */
+  std::vector<qreal> across(static_cast<size_t>(img.width()));
+  for (int x = 0; x < img.width(); ++x)
+  {
+    const qreal u = qBound(static_cast<qreal>(0),
+                           (static_cast<qreal>(origin.x() + x) + half)/L.w,
+                           static_cast<qreal>(1));
+    across[static_cast<size_t>(x)] = (static_cast<qreal>(1) + L.bellEnds)/static_cast<qreal>(2)
+                                     + (static_cast<qreal>(1) - L.bellEnds)/static_cast<qreal>(2)
+                                       * std::cos(static_cast<qreal>(2)*M_PI*(u - half));
+  }
+
+  for (int y = 0; y < img.height(); ++y)
+  {
+    const int my = origin.y() + y; // the row in the menu
+    const qreal py = static_cast<qreal>(my) + half;
+    const qreal t = py/L.h;
+    const qreal glowRow = glowOn ? edgeFade(t, L.glowFade) : static_cast<qreal>(0);
+    qreal rimRow = static_cast<qreal>(0);
+    if (rimOn)
+    {
+      const qreal side = L.sideMiddle
+                         + (L.sideRim - L.sideMiddle)
+                           * std::pow(qAbs(static_cast<qreal>(2)*qBound(static_cast<qreal>(0), t,
+                                                                         static_cast<qreal>(1))
+                                           - static_cast<qreal>(1)),
+                                      L.sideCurve);
+      rimRow = qMax(edgeFade(t, L.rimFade), side);
+    }
+    if (glowRow <= static_cast<qreal>(0) && rimRow <= static_cast<qreal>(0)) continue;
+
+    /* Away from the top and the bottom, only the columns near the sides can be
+       lit -- with their corner arcs, which curve in by up to the radius. */
+    const qreal reach = glowRow > static_cast<qreal>(0) ? qMax(glowReach, rimReach) : rimReach;
+    const qreal fromEdge = qMin(py, L.h - py);
+    int firstGap = img.width(), lastGap = img.width(); // columns to skip
+    if (fromEdge > reach)
+    {
+      firstGap = qMax(0, static_cast<int>(std::ceil(reach + L.radius)) - origin.x());
+      lastGap = qMin(img.width(),
+                     static_cast<int>(std::floor(L.w - reach - L.radius)) - origin.x());
+    }
+
+    QRgb *line = reinterpret_cast<QRgb*>(img.scanLine(y));
+    for (int x = 0; x < img.width(); ++x)
+    {
+      if (x >= firstGap && x < lastGap)
+      {
+        x = lastGap - 1;
+        continue;
+      }
+      const QRgb p = line[x];
+      if (onSurface && qAlpha(p) == 0) continue;
+      const int mx = origin.x() + x;
+      const qreal d = insideDistance(static_cast<qreal>(mx) + half, py, L.w, L.h, L.radius);
+      const qreal s = (d - L.innerEdge)/L.ratio; // logical pixels past the inner edge
+      const qreal s0 = s - len/static_cast<qreal>(2);
+      const qreal s1 = s + len/static_cast<qreal>(2);
+      if (s1 <= static_cast<qreal>(0)) continue;
+      qreal value = static_cast<qreal>(0);
+      if (rimRow > static_cast<qreal>(0))
+        value += rimRow*L.rimGain*profileAverage(s0, s1, len, L.rimDepth, linearIntegral);
+      if (glowRow > static_cast<qreal>(0))
+      {
+        const qreal k = L.glowFalloff;
+        value += glowRow*L.glowGain
+                 *profileAverage(s0, s1, len, L.glowDepth,
+                                 [k](qreal u) { return falloffIntegral(u, k); });
+      }
+      if (value <= static_cast<qreal>(0)) continue;
+      value *= across[static_cast<size_t>(x)]*static_cast<qreal>(255);
+      const qreal n = dither(mx, my) + half;
+      const int addR = static_cast<int>(std::floor(value*L.r + n));
+      const int addG = static_cast<int>(std::floor(value*L.g + n));
+      const int addB = static_cast<int>(std::floor(value*L.b + n));
+      if (addR <= 0 && addG <= 0 && addB <= 0) continue;
+      line[x] = qRgba(qMin(qRed(p) + qMax(addR, 0), 255),
+                      qMin(qGreen(p) + qMax(addG, 0), 255),
+                      qMin(qBlue(p) + qMax(addB, 0), 255),
+                      qAlpha(p));
+    }
+  }
+}
+
+}
+
+bool Style::hasMenuOutlines() const
+{
+  return tspec_.menu_outline_width
+         + (tspec_.menu_glass ? static_cast<qreal>(0) : tspec_.menu_inner_outline_width)
+         > static_cast<qreal>(0);
+}
+
+void Style::addMenuGlassLight(QImage &img, const QPoint &origin, const QSize &menuDev,
+                              qreal pixelRatio, bool onSurface) const
+{
+  if (!tspec_.menu_glass || img.isNull() || menuDev.isEmpty()) return;
+  if (img.format() != QImage::Format_ARGB32_Premultiplied) return;
+
+  QColor col = getFromRGBA(tspec_.menu_glass_color);
+  if (!col.isValid()) col = QColor(Qt::white);
+
+  GlassLight L;
+  L.ratio = pixelRatio;
+  L.w = static_cast<qreal>(menuDev.width());
+  L.h = static_cast<qreal>(menuDev.height());
+  /* the corners are cut as cutMenuCorners() cuts them */
+  L.radius = qMin(tspec_.menu_radius*pixelRatio, qMin(L.w, L.h)/static_cast<qreal>(2));
+  /* the light begins where the dark ring ends */
+  int e1 = 0, e2 = 0;
+  outlineWidths(tspec_.menu_outline_width, 0, pixelRatio, e1, e2);
+  L.innerEdge = static_cast<qreal>(e1);
+  L.glowDepth = tspec_.menu_glass_glow_depth;
+  L.glowGain = tspec_.menu_glass_glow_light*bandOverlap(L.glowDepth);
+  L.glowFalloff = tspec_.menu_glass_glow_falloff;
+  L.rimDepth = tspec_.menu_glass_rim_depth;
+  L.rimGain = tspec_.menu_glass_rim_light*bandOverlap(L.rimDepth);
+  /* As in the dock, the light fades out from the top and the bottom over its
+     depth, the dark ring and half the radius -- the radius that is asked for,
+     so that a short menu fades as a tall one does. */
+  auto fade = [&L, this](qreal depth) {
+    return qBound(static_cast<qreal>(0),
+                  (L.innerEdge + tspec_.menu_radius*L.ratio/static_cast<qreal>(2) + depth*L.ratio)
+                    / L.h,
+                  static_cast<qreal>(0.5));
+  };
+  L.glowFade = fade(L.glowDepth);
+  L.rimFade = fade(L.rimDepth);
+  L.sideRim = tspec_.menu_glass_side_rim;
+  L.sideMiddle = tspec_.menu_glass_side_rim_middle;
+  L.sideCurve = tspec_.menu_glass_side_rim_curve;
+  L.bellEnds = tspec_.menu_glass_bell_ends;
+  L.r = col.redF()*col.alphaF();
+  L.g = col.greenF()*col.alphaF();
+  L.b = col.blueF()*col.alphaF();
+
+  /* over an item, only the rim is drawn again (-> drawMenuOutlineOverItem) */
+  addGlassLight(img, origin, L, onSurface, onSurface);
+}
+
 QPixmap Style::menuPanelPixmap(const frame_spec &fspec, const interior_spec &ispec,
                                const QSize &dev, qreal pixelRatio) const
 { // "dev" is in device pixels
   if (dev.isEmpty()) return QPixmap();
 
-  const QString key = QString("kv_menu_panel-%1-%2-%3-%4-%5-%6-%7-%8")
+  const QString key = QString("kv_menu_panel-%1-%2-%3-%4-%5-%6-%7-%8-%9")
                       .arg(reinterpret_cast<quintptr>(this))
                       .arg(fspec.element).arg(ispec.element)
                       .arg(dev.width()).arg(dev.height()).arg(pixelRatio)
                       /* the frame widths may be those of the menu margins */
-                      .arg(fspec.left + fspec.right).arg(fspec.top + fspec.bottom);
+                      .arg(fspec.left + fspec.right).arg(fspec.top + fspec.bottom)
+                      .arg(tspec_.menu_glass ? 1 : 0);
   QPixmap pixmap;
   if (QPixmapCache::find(key, &pixmap))
     return pixmap;
@@ -673,12 +983,13 @@ QPixmap Style::menuPanelPixmap(const frame_spec &fspec, const interior_spec &isp
   dspec.top = qRound(static_cast<qreal>(fspec.top)*pixelRatio);
   dspec.bottom = qRound(static_cast<qreal>(fspec.bottom)*pixelRatio);
 
-  pixmap = QPixmap(dev); // its pixel ratio is 1
-  if (pixmap.isNull()) return QPixmap();
-  pixmap.fill(Qt::transparent);
+  /* an image, whose pixels the light of a glass menu is added to */
+  QImage img(dev, QImage::Format_ARGB32_Premultiplied); // its pixel ratio is 1
+  if (img.isNull()) return QPixmap();
+  img.fill(Qt::transparent);
   const QRect r(QPoint(0,0), dev);
   {
-    QPainter p(&pixmap);
+    QPainter p(&img);
     const QColor bgCol = getFromRGBA(tspec_.menu_background_color);
     if (bgCol.isValid())
     { /* The theme gives a plain background, which is drawn here instead of the
@@ -695,6 +1006,11 @@ QPixmap Style::menuPanelPixmap(const frame_spec &fspec, const interior_spec &isp
     /* the corner radius of the theme, as with the silhouette */
     cutMenuCorners(&p, QRectF(r), tspec_.menu_radius*pixelRatio);
   }
+  /* The light of the glass belongs to the surface: it is under the items and
+     their highlights, as it is under the contents of the dock's panel. */
+  addMenuGlassLight(img, QPoint(0,0), dev, pixelRatio, true);
+  pixmap = QPixmap::fromImage(img);
+  if (pixmap.isNull()) return QPixmap();
 
   if (dev.width()*dev.height() <= 4000000) // don't evict everything else
     QPixmapCache::insert(key, pixmap);
@@ -1138,12 +1454,8 @@ void Style::drawMenuOutline(QPainter *painter, const QRect &bounds) const
 void Style::drawMenuOutline(QPainter *painter, const QRect &devBounds,
                             qreal pixelRatio) const
 {
-  if (!devBounds.isValid()
-      || tspec_.menu_outline_width + tspec_.menu_inner_outline_width
-         <= static_cast<qreal>(0))
-  {
+  if (!devBounds.isValid() || !hasMenuOutlines())
     return;
-  }
 
   const QString group = QStringLiteral("Menu");
   frame_spec fspec = getFrameSpec(group);
@@ -1202,6 +1514,7 @@ void Style::drawShadowedMenuPanel(QPainter *painter, const QRect &bounds) const
   QPixmap panel;
   if (tspec_.menu_radius > static_cast<qreal>(0)
       || getFromRGBA(tspec_.menu_background_color).isValid()
+      || tspec_.menu_glass // its light is added to the pixmap
       || static_cast<qreal>(qRound(pixelRatio)) != pixelRatio)
   { // see the note in menuPanelPixmap()
     panel = menuPanelPixmap(fspec, ispec, devR.size(), pixelRatio);
@@ -1235,7 +1548,8 @@ bool Style::drawRoundedMenuPanel(QPainter *painter, const QRect &bounds,
                                  const interior_spec &ispec) const
 {
   if ((tspec_.menu_radius <= static_cast<qreal>(0)
-       && !getFromRGBA(tspec_.menu_background_color).isValid())
+       && !getFromRGBA(tspec_.menu_background_color).isValid()
+       && !tspec_.menu_glass)
       || !bounds.isValid())
   {
     return false;
@@ -1255,9 +1569,11 @@ bool Style::drawRoundedMenuPanel(QPainter *painter, const QRect &bounds,
   return true;
 }
 
-bool Style::menuPanelRect(const QWidget *widget, QRect &R, bool *hasShadow) const
+bool Style::menuPanelRect(const QWidget *widget, QRect &R, bool *hasShadow,
+                          bool *translucent) const
 {
   if (hasShadow) *hasShadow = false;
+  if (translucent) *translucent = false;
   if (widget == nullptr) return false;
 
   /* The rectangle of the popup, in the coordinates of the painter, and the
@@ -1297,6 +1613,12 @@ bool Style::menuPanelRect(const QWidget *widget, QRect &R, bool *hasShadow) cons
                     /* detached menus may come here (-> setSurfaceFormat) */
                     && !popup->testAttribute(Qt::WA_X11NetWmWindowTypeMenu));
   if (hasShadow) *hasShadow = shadow;
+  /* as PE_PanelMenu decides whether its panel is drawn into a pixmap */
+  if (translucent)
+  {
+    *translucent = !noComposite_ && translucentWidgets_.contains(popup)
+                   && !popup->testAttribute(Qt::WA_X11NetWmWindowTypeMenu);
+  }
   R = popupRect;
   if (shadow && realMenuShadow_.count() == 4)
   {
@@ -1309,25 +1631,27 @@ bool Style::menuPanelRect(const QWidget *widget, QRect &R, bool *hasShadow) cons
 void Style::drawMenuOutlineOverItem(QPainter *painter, const QRect &itemRect,
                                     const QWidget *widget) const
 {
-  if (widget == nullptr || !itemRect.isValid()
-      || tspec_.menu_outline_width + tspec_.menu_inner_outline_width
-         <= static_cast<qreal>(0))
-  {
+  /* the rim of a glass menu is drawn again too */
+  const bool rim = tspec_.menu_glass
+                   && tspec_.menu_glass_rim_depth > static_cast<qreal>(0)
+                   && tspec_.menu_glass_rim_light > static_cast<qreal>(0);
+  if (widget == nullptr || !itemRect.isValid() || (!hasMenuOutlines() && !rim))
     return;
-  }
 
   /* The outlines are drawn with a rendered shadow -- around the menu, which
      leaves the space that "realMenuShadow_" reserves -- or with no shadow at
      all, inside the whole rectangle. They aren't drawn with the SVG shadow
      elements, which have their own borders (-> PE_PanelMenu). */
   QRect R;
-  bool hasShadow = false;
-  if (!menuPanelRect(widget, R, &hasShadow)) return;
+  bool hasShadow = false, translucent = false;
+  if (!menuPanelRect(widget, R, &hasShadow, &translucent)) return;
   if (hasShadow && !renderedMenuShadow_) return;
 
   /* nothing to do if the item can't reach the outlines */
   const int reach = static_cast<int>(tspec_.menu_outline_width
-                                     + tspec_.menu_inner_outline_width
+                                     + (tspec_.menu_glass
+                                        ? tspec_.menu_glass_rim_depth
+                                        : tspec_.menu_inner_outline_width)
                                      + tspec_.menu_radius) + 1;
   if (R.adjusted(reach,reach,-reach,-reach).contains(itemRect))
     return;
@@ -1335,6 +1659,31 @@ void Style::drawMenuOutlineOverItem(QPainter *painter, const QRect &itemRect,
   painter->save();
   painter->setClipRect(itemRect, Qt::IntersectClip);
   drawMenuOutline(painter, R);
+  painter->restore();
+
+  /* The rim is added over the item from a layer that holds its light alone,
+     for the device pixels of the item. Its glow isn't: it is a part of the
+     surface, which the item covers, as a highlight covers it in the dock. The
+     light is only on the surface of a translucent menu (-> menuPanelPixmap). */
+  if (!rim || !translucent) return;
+  qreal pixelRatio = painter->device() ? painter->device()->devicePixelRatioF()
+                                       : qApp->devicePixelRatio();
+  pixelRatio = qMax(pixelRatio, static_cast<qreal>(1));
+  const QRect devR = deviceRect(R, pixelRatio);
+  const QRect devItem = deviceRect(itemRect.intersected(R), pixelRatio).intersected(devR);
+  if (devItem.isEmpty()) return;
+  QImage layer(devItem.size(), QImage::Format_ARGB32_Premultiplied);
+  if (layer.isNull()) return;
+  layer.fill(Qt::transparent);
+  addMenuGlassLight(layer, devItem.topLeft() - devR.topLeft(), devR.size(),
+                    pixelRatio, false);
+  painter->save();
+  painter->setClipRect(itemRect, Qt::IntersectClip);
+  addLayer(painter, QRectF(static_cast<qreal>(devItem.left())/pixelRatio,
+                           static_cast<qreal>(devItem.top())/pixelRatio,
+                           static_cast<qreal>(devItem.width())/pixelRatio,
+                           static_cast<qreal>(devItem.height())/pixelRatio),
+           layer);
   painter->restore();
 }
 

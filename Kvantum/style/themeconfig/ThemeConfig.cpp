@@ -832,6 +832,37 @@ theme_spec ThemeConfig::getThemeSpec()
     r.menu_max_height = h <= 0 || h >= 100 ? 0 : qMax(h, 30);
   }
 
+  v = getValue(KSL("General"),KSL("menu_outline_style"));
+  r.menu_glass = v.toString().trimmed().compare(KL1("glass"), Qt::CaseInsensitive) == 0;
+  {
+    /* a real key, kept within its bounds, or the default */
+    auto glassReal = [this](const QString &key, qreal &value, qreal min, qreal max) {
+      const QVariant gv = getValue(KSL("General"), key);
+      if (!gv.isValid()) return;
+      bool ok = false;
+      const qreal x = gv.toReal(&ok);
+      if (ok && qIsFinite(x))
+        value = qBound(min, x, max);
+    };
+    glassReal(KSL("menu_glass_glow_depth"), r.menu_glass_glow_depth, 0, 64);
+    glassReal(KSL("menu_glass_glow_light"), r.menu_glass_glow_light, 0, 1);
+    glassReal(KSL("menu_glass_glow_falloff"), r.menu_glass_glow_falloff, 0, 16);
+    glassReal(KSL("menu_glass_rim_depth"), r.menu_glass_rim_depth, 0, 12);
+    glassReal(KSL("menu_glass_rim_light"), r.menu_glass_rim_light, 0, 1);
+    glassReal(KSL("menu_glass_side_rim"), r.menu_glass_side_rim, 0, 1);
+    glassReal(KSL("menu_glass_side_rim_middle"), r.menu_glass_side_rim_middle, 0, 1);
+    glassReal(KSL("menu_glass_side_rim_curve"), r.menu_glass_side_rim_curve,
+              static_cast<qreal>(0.1), 8);
+    glassReal(KSL("menu_glass_bell_ends"), r.menu_glass_bell_ends, 0, 1);
+    glassReal(KSL("menu_glass_outer_center_strength"),
+              r.menu_glass_outer_center_strength, 0, 1);
+    glassReal(KSL("menu_glass_outer_corner_reach"),
+              r.menu_glass_outer_corner_reach, 0, 1);
+  }
+  v = getValue(KSL("General"),KSL("menu_glass_color"));
+  if (!v.toString().isEmpty())
+    r.menu_glass_color = v.toString();
+
   v = getValue(KSL("General"),KSL("spread_menuitems"));
   r.spread_menuitems = v.toBool();
 

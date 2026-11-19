@@ -229,6 +229,31 @@ typedef struct {
      its screen; beyond it, the menu is scrollable (if "scrollable_menu" is
      true). Zero means the whole screen, as before. */
   int menu_max_height;
+  /* The glass outline of a menu ("menu_outline_style=glass"), as Surfboard's
+     dock draws its Grid panel: light added to the menu surface along its
+     border -- a crisp rim and a soft glow under it -- over a dark ring, in
+     place of the inner outline. The light is added to the color channels of
+     the surface without changing its alpha, so that it brightens whatever the
+     compositor blurs behind the menu instead of covering it.
+       - the glow and the rim: how far inwards they reach (in pixels) and how
+         bright they are at the border (0..1), the glow falling off with an
+         exponent of "falloff" while the rim falls off linearly;
+       - the side rim: its strength beside the corners and at mid-height, as a
+         share of the rim at the top and bottom, and the curve between the two
+         (1 is linear, more fades it sooner);
+       - bell ends: the light along the top and bottom swells towards the
+         middle of the edge, and this is its share at the ends;
+       - the dark ring is the outer outline ("menu_outline_width/color"), which
+         is fainter along the top and bottom (the center strength) than at the
+         sides, with a transition of "corner reach" times the corner radius;
+       - the color of the light. */
+  bool menu_glass;
+  qreal menu_glass_glow_depth, menu_glass_glow_light, menu_glass_glow_falloff;
+  qreal menu_glass_rim_depth, menu_glass_rim_light;
+  qreal menu_glass_side_rim, menu_glass_side_rim_middle, menu_glass_side_rim_curve;
+  qreal menu_glass_bell_ends;
+  qreal menu_glass_outer_center_strength, menu_glass_outer_corner_reach;
+  QString menu_glass_color;
   int menu_separator_height;
   /* the corner radius for blurring menus */
   int menu_blur_radius;
@@ -632,6 +657,21 @@ static inline void default_theme_spec(theme_spec &tspec) {
   tspec.menu_section_vpadding = 4;
   tspec.menu_disabled_opacity = static_cast<qreal>(-1);
   tspec.menu_max_height = 0;
+  /* the glass of the dock's Grid panel, with a side rim that stays faintly
+     visible at mid-height, as it does on a macOS menu */
+  tspec.menu_glass = false;
+  tspec.menu_glass_glow_depth = static_cast<qreal>(30.7);
+  tspec.menu_glass_glow_light = static_cast<qreal>(0.04);
+  tspec.menu_glass_glow_falloff = static_cast<qreal>(2.5);
+  tspec.menu_glass_rim_depth = static_cast<qreal>(1);
+  tspec.menu_glass_rim_light = static_cast<qreal>(0.328);
+  tspec.menu_glass_side_rim = static_cast<qreal>(0.35);
+  tspec.menu_glass_side_rim_middle = static_cast<qreal>(0.15);
+  tspec.menu_glass_side_rim_curve = static_cast<qreal>(1);
+  tspec.menu_glass_bell_ends = static_cast<qreal>(0.7);
+  tspec.menu_glass_outer_center_strength = static_cast<qreal>(0.45);
+  tspec.menu_glass_outer_corner_reach = static_cast<qreal>(0.3);
+  tspec.menu_glass_color = QString("#ffffff");
   tspec.menu_separator_height = 10;
   tspec.menu_blur_radius = 0;
   tspec.spread_menuitems = false;

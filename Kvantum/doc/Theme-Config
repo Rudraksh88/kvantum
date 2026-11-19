@@ -622,6 +622,111 @@ menu_outline_color
 menu_inner_outline_color          #rrggbbaa           The colors of the above outlines. The
                                                       defaults are #00000060 and #ffffff28.
 
+menu_outline_style                dual|glass          "dual" (the default) draws the two
+                                                      outlines above. "glass" draws the border
+                                                      of a translucent menu as the Liquid Glass
+                                                      of macOS does -- it is a port of the glass
+                                                      of Surfboard's Grid panel, whose values
+                                                      can be copied here:
+
+                                                        - the outer outline is a dark ring, as
+                                                          wide and as dark as before at the
+                                                          sides but fainter along the top and
+                                                          the bottom;
+                                                        - the inner outline is not drawn;
+                                                          instead, light is added along the
+                                                          border: a crisp rim and a soft glow
+                                                          under it.
+
+                                                      The light is added to the color channels
+                                                      of the menu without changing its alpha,
+                                                      so that it brightens whatever the
+                                                      compositor blurs behind the menu instead
+                                                      of covering it, as "menu_vibrancy" does
+                                                      with the hints. It is a part of the menu
+                                                      surface: the items and their highlights
+                                                      are drawn over it, except that the rim
+                                                      (and the ring) are drawn again over a
+                                                      highlight that reaches them.
+
+                                                      The rim is whole along the top and the
+                                                      bottom, with its corner arcs, and fades
+                                                      along the sides towards their middle. The
+                                                      glow is only at the top and the bottom.
+                                                      Both swell towards the middle of the
+                                                      width. The light is dithered, so that a
+                                                      faint glow shows no bands.
+
+                                                      NOTE: The light needs a translucent menu
+                                                      and is drawn on the rounded rectangle of
+                                                      "menu_radius" (whatever the SVG element
+                                                      draws, as with "menu_background_color").
+                                                      As with the outlines, it isn't used with
+                                                      the SVG shadow elements ("menu-shadow-*").
+
+menu_glass_rim_depth
+menu_glass_rim_light              Real                How far the crisp rim of a glass menu
+                                                      reaches inwards, in pixels (0 to 12, 1 by
+                                                      default), and how bright it is at the
+                                                      border (0 to 1, 0.328 by default). It
+                                                      fades out linearly over its depth. Zero
+                                                      for either removes it.
+
+menu_glass_glow_depth
+menu_glass_glow_light             Real                How far the soft glow of a glass menu
+                                                      reaches inwards, in pixels (0 to 64, 30.7
+                                                      by default), and how bright it is at the
+                                                      border (0 to 1, 0.04 by default). Zero for
+                                                      either removes it.
+
+menu_glass_glow_falloff           Real                How fast the glow fades from the border:
+                                                      it falls off as exp(-falloff * depth),
+                                                      rescaled to reach zero at its depth. 2.5
+                                                      by default; zero makes it linear, and the
+                                                      maximum is 16.
+
+menu_glass_side_rim               Real                The strength of the rim along the sides,
+                                                      next to the corners, as a share of the
+                                                      rim along the top and the bottom (0 to 1,
+                                                      0.35 by default).
+
+menu_glass_side_rim_middle        Real                What remains of the side rim at the middle
+                                                      of the height, as a share of the rim along
+                                                      the top and the bottom (0 to 1, 0.15 by
+                                                      default). On a large surface macOS fades
+                                                      it out completely (zero, as the dock's
+                                                      Grid does), while on a menu it stays
+                                                      faintly visible.
+
+menu_glass_side_rim_curve         Real                The curve of the side rim between the two
+                                                      values above: 1 (the default) is linear,
+                                                      a greater value makes it fade sooner after
+                                                      the corners and a smaller one keeps it
+                                                      longer. 0.1 to 8.
+
+menu_glass_bell_ends              Real                The light along the top and the bottom
+                                                      swells towards the middle of the edge in
+                                                      a cosine bell; this is its share at the
+                                                      ends of the edge, i.e. at the sides (0 to
+                                                      1, 0.7 by default). 1 lights the whole
+                                                      width evenly.
+
+menu_glass_outer_center_strength  Real                The darkness of the ring along the middle
+                                                      of the top and the bottom, as a share of
+                                                      its darkness at the sides, which is that
+                                                      of "menu_outline_color" (0 to 1, 0.45 by
+                                                      default; 1 makes it even).
+
+menu_glass_outer_corner_reach     Real                How far the full darkness of the ring at
+                                                      the sides wraps around the corners: the
+                                                      ring fades to the strength above over this
+                                                      share of "menu_radius" plus its own width
+                                                      (0 to 1, 0.3 by default).
+
+menu_glass_color                  #rrggbbaa           The color of the light of a glass menu,
+                                                      white by default. Its alpha scales the
+                                                      light as a whole.
+
 menu_radius                       Real                The corner radius of the menu. Kvantum cuts
                                                       the corners of the menu with it, so that its
                                                       SVG element doesn't have to draw them, and
