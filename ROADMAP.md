@@ -561,6 +561,38 @@ restart the app (or plasmashell for global-menu/Chromium menus).
 
 ---
 
+## 12. Squircle corners, and the dock's root menu in glass — done (2026-11-20)
+
+**Squircle.** `menu_squircle_k` takes the dock's "Squircle character" (cubic
+handle k; 0.5523 = circle). The menu is drawn as the superellipse whose
+midpoint is the cubic's, `n = -ln 2 / ln((4 + 3k) / 8)`, because that is exactly
+the curve and the mapping Better Blur DX uses (`MenuSquircle`, with
+`SquircleExponent`, which Surfboard derives from the plate's k the same way:
+0.757 → 2.8465). `menuCornerPath` replaces `addRoundedRect` in
+`cutMenuCorners`, so shadow, outlines and panel follow; the glass light uses
+the superellipse distance divided by its gradient length. Measured on the
+diagonal at 2x, radius 9: body edge 3.9 px in (3.89 expected) vs 5.3 for the
+circle (5.27).
+
+**Blur.** Kvantum menus get the global `SquircleExponent`, so set
+`menu_squircle_k` to the plate's k, and in `kwinrc`
+`[Effect-better-blur-dx] MenuSquircle=true`. A different k for menus would
+need a `MenuSquircleExponent` key in the effect (not done).
+
+**The dock's root menu was never Kvantum's.** Surfboard's pointed root menu
+(`~/dev/svelte-dock/menu`) hides `PE_PanelMenu` and paints its own body from
+the theme's dual-outline keys (`PointedMenu::Frame::fromTheme`), which is why
+glass didn't reach it; its submenus are Kvantum's. It now reads
+`menu_outline_style`, the `menu_glass_*` keys and `menu_squircle_k`, and paints
+a glass body with the dock's own painter (`stacks/native/tooltippaint.cpp`,
+Grid rules, light through the pointer). The painter grew the bell/side/falloff/
+colour knobs as `Paint` fields whose defaults are its old constants — every
+dock surface renders byte for byte as before. The helper publishes the
+corner exponent for `surfboard-menu` with kind `inherit` (`setSurfaceShape`):
+the submenus share that app id and must not become pointed.
+
+---
+
 ## Notes for whoever picks this up
 
 - The style sources are **duplicated by hand**: every change to

@@ -151,6 +151,13 @@ typedef struct {
   /* the corner radius of the menu, as its SVG element draws it; it is the
      default for the menu insets and for the blur radius */
   qreal menu_radius;
+  /* The shape of the corners of the menu, as the "Squircle character" of
+     Surfboard's dock: the handle of a cubic corner as a share of its radius.
+     0.5523 (the default) is a circle; more makes the corner a squircle, which
+     is drawn as the superellipse whose midpoint is that of the cubic corner,
+     because that is how the blur effect masks a menu ("MenuSquircle" in
+     Better Blur DX, with the exponent the same k gives). */
+  qreal menu_squircle_k;
   /* the space before the first menu item and after the last one; a theme that
      names it gets exactly it, the vertical frame width included, while a
      negative value means the corner radius, if that is greater than the frame
@@ -636,6 +643,7 @@ static inline void default_theme_spec(theme_spec &tspec) {
   tspec.menu_outline_color = QString("#00000060");
   tspec.menu_inner_outline_color = QString("#ffffff28");
   tspec.menu_radius = static_cast<qreal>(0);
+  tspec.menu_squircle_k = static_cast<qreal>(0.5522847498);
   tspec.menu_top_inset = -1;
   tspec.menu_bottom_inset = -1;
   tspec.menu_highlight_text_color = QString();

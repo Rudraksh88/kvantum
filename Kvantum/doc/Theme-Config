@@ -749,6 +749,31 @@ menu_radius                       Real                The corner radius of the m
                                                       ("menu-shadow-*"), which draw the corners of
                                                       the menu themselves.
 
+menu_squircle_k                   Real                The shape of the corners of "menu_radius":
+                                                      the "Squircle character" of Surfboard's
+                                                      dock, i.e. the handle of a cubic corner as
+                                                      a share of its radius. 0.5523 (the
+                                                      default) is a circle; a greater value, up
+                                                      to 0.95, gives the continuous corners of a
+                                                      squircle, as macOS draws them (0.757 is
+                                                      the dock's plate).
+
+                                                      The corner is drawn as the superellipse
+                                                      |x|^n + |y|^n = r^n whose midpoint is that
+                                                      of the cubic corner, n being
+                                                      -ln 2 / ln((4 + 3k) / 8) -- about 2.85 for
+                                                      0.757 and 3.1 for 0.8 -- and so are its
+                                                      shadow, its outlines and its glass light.
+
+                                                      NOTE: That is the curve Better Blur DX
+                                                      masks a menu with when its "MenuSquircle"
+                                                      is on, with the exponent of its
+                                                      "SquircleExponent", which the dock derives
+                                                      from the k of its plate in the same way.
+                                                      With the two k equal, the blur meets the
+                                                      menu exactly; otherwise its corners lead
+                                                      or lag the painted ones.
+
 menu_top_inset
 menu_bottom_inset                 Integer             The space before the first menu item and
                                                       after the last one. If only one of them is

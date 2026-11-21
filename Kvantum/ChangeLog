@@ -4,6 +4,7 @@ V1.1.9
  * Workaround for a Qt bug that may report a highlighted action in a menu while there is none.
  * Prepare translucent main-window surfaces before a global menubar can create them.
  * Add a glass outline style for menus ("menu_outline_style=glass"), with its own keys.
+ * Add squircle menu corners ("menu_squircle_k").
 
 V1.1.8
 ---------

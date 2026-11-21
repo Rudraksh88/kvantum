@@ -747,6 +747,14 @@ theme_spec ThemeConfig::getThemeSpec()
   v = getValue(KSL("General"),KSL("menu_radius"));
   if (v.isValid())
     r.menu_radius = qBound(static_cast<qreal>(0), v.toReal(), static_cast<qreal>(32));
+  v = getValue(KSL("General"),KSL("menu_squircle_k"));
+  if (v.isValid())
+  { // a circle at least, and short of a square
+    bool ok = false;
+    const qreal k = v.toReal(&ok);
+    if (ok && qIsFinite(k))
+      r.menu_squircle_k = qBound(static_cast<qreal>(0.5522847498), k, static_cast<qreal>(0.95));
+  }
 
   v = getValue(KSL("General"),KSL("menu_top_inset"));
   if (v.isValid())

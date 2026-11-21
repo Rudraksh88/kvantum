@@ -132,17 +132,72 @@ static bool solidifyAlpha(QImage &img)
   return true;
 }
 
+/* The superellipse exponent of a squircle corner whose midpoint is that of a
+   cubic corner with handles of "k" times its radius ("menu_squircle_k"). The
+   midpoint of the cubic is at (4 + 3k)/8 of the radius along each axis, and
+   that of |x|^n + |y|^n = 1 at 2^(-1/n). This is the mapping by which the dock
+   hands its own k to the blur effect, so that the effect's superellipse mask
+   meets a menu that is drawn with the same k. A circle is k = 0.5523, n = 2. */
+static inline qreal squircleExponent(qreal k)
+{
+  const qreal mid = (static_cast<qreal>(4) + static_cast<qreal>(3)*k)/static_cast<qreal>(8);
+  if (mid <= static_cast<qreal>(0.7072)) return static_cast<qreal>(2);
+  return qMin(static_cast<qreal>(8), -std::log(static_cast<qreal>(2))/std::log(mid));
+}
+
+/* The shape of the menu: a rectangle whose corners are circles of "radius", or
+   superellipses of exponent "n" (> 2), as the blur effect masks them. */
+static QPainterPath menuCornerPath(const QRectF &bounds, qreal radius, qreal n)
+{
+  QPainterPath path;
+  radius = qMin(radius, qMin(bounds.width(), bounds.height())/static_cast<qreal>(2));
+  if (radius <= static_cast<qreal>(0))
+  {
+    path.addRect(bounds);
+    return path;
+  }
+  if (n <= static_cast<qreal>(2.0001))
+  {
+    path.addRoundedRect(bounds, radius, radius);
+    return path;
+  }
+  /* Each corner is traced from its own center, with x = r cos^(2/n) t and
+     y = r sin^(2/n) t. The steps are fine enough for the chords to stay well
+     within a hundredth of a pixel from the curve, even at the largest radius
+     and scale factor. */
+  const int steps = 48;
+  const qreal e = static_cast<qreal>(2)/n;
+  auto corner = [&path, radius, e, steps](qreal cx, qreal cy, qreal sx, qreal sy, bool down) {
+    for (int i = 0; i <= steps; ++i)
+    {
+      const qreal t = static_cast<qreal>(down ? steps - i : i)/static_cast<qreal>(steps)
+                      * static_cast<qreal>(M_PI_2);
+      const QPointF pt(cx + sx*radius*std::pow(std::cos(t), e),
+                       cy + sy*radius*std::pow(std::sin(t), e));
+      if (path.elementCount() == 0) path.moveTo(pt);
+      else path.lineTo(pt);
+    }
+  };
+  const qreal l = bounds.left() + radius, r = bounds.right() - radius;
+  const qreal t = bounds.top() + radius, b = bounds.bottom() - radius;
+  corner(r, t, 1, -1, true); // from the top edge down to the right one
+  corner(r, b, 1, 1, false);
+  corner(l, b, -1, 1, true);
+  corner(l, t, -1, -1, false);
+  path.closeSubpath();
+  return path;
+}
+
 /* Cuts the corners of what is drawn inside "bounds", so that the menu gets the
-   corner radius that its theme declares with "menu_radius". Everything is in
-   device pixels and the painter should be able to clear pixels. */
-static void cutMenuCorners(QPainter *painter, const QRectF &bounds, qreal radius)
+   corner radius that its theme declares with "menu_radius" and the shape that
+   "menu_squircle_k" gives them. Everything is in device pixels and the painter
+   should be able to clear pixels. */
+static void cutMenuCorners(QPainter *painter, const QRectF &bounds, qreal radius, qreal n)
 {
   if (radius <= static_cast<qreal>(0) || !bounds.isValid()) return;
-  radius = qMin(radius, qMin(bounds.width(), bounds.height())/static_cast<qreal>(2));
   QPainterPath corners;
   corners.addRect(bounds);
-  QPainterPath rounded;
-  rounded.addRoundedRect(bounds, radius, radius);
+  const QPainterPath rounded = menuCornerPath(bounds, radius, n);
   painter->save();
   painter->setRenderHint(QPainter::Antialiasing, true);
   painter->setCompositionMode(QPainter::CompositionMode_Clear);
@@ -456,7 +511,8 @@ QImage Style::menuShapeMask(const frame_spec &fspec, const interior_spec &ispec,
   if (tspec_.menu_radius > static_cast<qreal>(0))
   {
     QPainter p(&shape);
-    cutMenuCorners(&p, QRectF(body), tspec_.menu_radius*pixelRatio);
+    cutMenuCorners(&p, QRectF(body), tspec_.menu_radius*pixelRatio,
+                   squircleExponent(tspec_.menu_squircle_k));
   }
   return shape;
 }
@@ -722,6 +778,7 @@ struct GlassLight {
   qreal ratio; // device pixels per logical pixel
   qreal w, h; // the menu, in device pixels
   qreal radius; // its corner radius, in device pixels
+  qreal exponent; // of its corners (-> menuCornerPath)
   qreal innerEdge; // where the light begins, in device pixels
   qreal glowDepth, glowGain, glowFalloff; // depths in logical pixels
   qreal rimDepth, rimGain;
@@ -775,11 +832,25 @@ inline qreal edgeFade(qreal t, qreal fade)
   return static_cast<qreal>(0);
 }
 
-/* The distance of a point inside a rounded rectangle at (0,0) to its border. */
-inline qreal insideDistance(qreal x, qreal y, qreal w, qreal h, qreal r)
+/* The distance of a point inside a rounded rectangle at (0,0) to its border,
+   negative outside it. The corners are circles, or superellipses of exponent
+   "n" (> 2), whose distance is the dock's and the blur effect's
+   (|x|^n + |y|^n)^(1/n) - r divided by the length of its gradient: exact on
+   the curve, where the rim is, and close enough deeper in for the glow. */
+inline qreal insideDistance(qreal x, qreal y, qreal w, qreal h, qreal r, qreal n)
 {
   const qreal qx = qAbs(x - w/static_cast<qreal>(2)) - (w/static_cast<qreal>(2) - r);
   const qreal qy = qAbs(y - h/static_cast<qreal>(2)) - (h/static_cast<qreal>(2) - r);
+  if (n > static_cast<qreal>(2.0001) && qx > static_cast<qreal>(0) && qy > static_cast<qreal>(0))
+  {
+    const qreal norm = std::pow(std::pow(qx, n) + std::pow(qy, n), static_cast<qreal>(1)/n);
+    if (norm > static_cast<qreal>(1e-6))
+    {
+      const qreal g = std::hypot(std::pow(qx/norm, n - static_cast<qreal>(1)),
+                                 std::pow(qy/norm, n - static_cast<qreal>(1)));
+      return (r - norm)/qMax(g, static_cast<qreal>(1e-6));
+    }
+  }
   const qreal outside = std::hypot(qMax(qx, static_cast<qreal>(0)),
                                    qMax(qy, static_cast<qreal>(0)));
   return r - outside - qMin(qMax(qx, qy), static_cast<qreal>(0));
@@ -871,7 +942,8 @@ void addGlassLight(QImage &img, const QPoint &origin, const GlassLight &L,
       const QRgb p = line[x];
       if (onSurface && qAlpha(p) == 0) continue;
       const int mx = origin.x() + x;
-      const qreal d = insideDistance(static_cast<qreal>(mx) + half, py, L.w, L.h, L.radius);
+      const qreal d = insideDistance(static_cast<qreal>(mx) + half, py, L.w, L.h,
+                                     L.radius, L.exponent);
       const qreal s = (d - L.innerEdge)/L.ratio; // logical pixels past the inner edge
       const qreal s0 = s - len/static_cast<qreal>(2);
       const qreal s1 = s + len/static_cast<qreal>(2);
@@ -925,6 +997,7 @@ void Style::addMenuGlassLight(QImage &img, const QPoint &origin, const QSize &me
   L.h = static_cast<qreal>(menuDev.height());
   /* the corners are cut as cutMenuCorners() cuts them */
   L.radius = qMin(tspec_.menu_radius*pixelRatio, qMin(L.w, L.h)/static_cast<qreal>(2));
+  L.exponent = squircleExponent(tspec_.menu_squircle_k);
   /* the light begins where the dark ring ends */
   int e1 = 0, e2 = 0;
   outlineWidths(tspec_.menu_outline_width, 0, pixelRatio, e1, e2);
@@ -1004,7 +1077,8 @@ QPixmap Style::menuPanelPixmap(const frame_spec &fspec, const interior_spec &isp
       renderFrame(&p, r, dspec, dspec.element+"-normal");
     }
     /* the corner radius of the theme, as with the silhouette */
-    cutMenuCorners(&p, QRectF(r), tspec_.menu_radius*pixelRatio);
+    cutMenuCorners(&p, QRectF(r), tspec_.menu_radius*pixelRatio,
+                   squircleExponent(tspec_.menu_squircle_k));
   }
   /* The light of the glass belongs to the surface: it is under the items and
      their highlights, as it is under the contents of the dock's panel. */
