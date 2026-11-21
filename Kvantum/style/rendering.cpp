@@ -188,6 +188,64 @@ static QPainterPath menuCornerPath(const QRectF &bounds, qreal radius, qreal n)
   return path;
 }
 
+/* A rectangle whose corners are traced as menuCornerPath() traces them, but
+   with a horizontal radius "rx" and vertical radii "ryTop" and "ryBottom" of
+   their own: a highlight that keeps the centers of the corners of its menu
+   (-> drawMenuHighlight) has radii that differ by axis wherever the space
+   beside it differs, and between its top and bottom if the two insets of the
+   menu do. The radii are limited to half the rectangle, and a corner with a
+   radius of zero is square. */
+static QPainterPath menuHighlightPath(const QRectF &bounds, qreal rx,
+                                      qreal ryTop, qreal ryBottom, qreal n)
+{
+  QPainterPath path;
+  const qreal zero = static_cast<qreal>(0);
+  const qreal two = static_cast<qreal>(2);
+  rx = qBound(zero, rx, bounds.width()/two);
+  ryTop = qBound(zero, ryTop, bounds.height()/two);
+  ryBottom = qBound(zero, ryBottom, bounds.height()/two);
+  if (rx <= zero || (ryTop <= zero && ryBottom <= zero))
+  {
+    path.addRect(bounds);
+    return path;
+  }
+  if (n <= static_cast<qreal>(2.0001) && ryTop == ryBottom)
+  {
+    path.addRoundedRect(bounds, rx, ryTop);
+    return path;
+  }
+  /* as in menuCornerPath(), with x = rx cos^(2/n) t and y = ry sin^(2/n) t */
+  const int steps = 48;
+  const qreal e = two/qMax(n, static_cast<qreal>(1));
+  auto corner = [&path, e, steps, zero](qreal cx, qreal cy, qreal sx, qreal sy,
+                                        qreal cornerRx, qreal cornerRy, bool down) {
+    if (cornerRx <= zero || cornerRy <= zero)
+    { // a square corner
+      const QPointF pt(cx + sx*cornerRx, cy + sy*cornerRy);
+      if (path.elementCount() == 0) path.moveTo(pt);
+      else path.lineTo(pt);
+      return;
+    }
+    for (int i = 0; i <= steps; ++i)
+    {
+      const qreal t = static_cast<qreal>(down ? steps - i : i)/static_cast<qreal>(steps)
+                      * static_cast<qreal>(M_PI_2);
+      const QPointF pt(cx + sx*cornerRx*std::pow(std::cos(t), e),
+                       cy + sy*cornerRy*std::pow(std::sin(t), e));
+      if (path.elementCount() == 0) path.moveTo(pt);
+      else path.lineTo(pt);
+    }
+  };
+  const qreal l = bounds.left() + rx, r = bounds.right() - rx;
+  const qreal t = bounds.top() + ryTop, b = bounds.bottom() - ryBottom;
+  corner(r, t, 1, -1, rx, ryTop, true); // from the top edge down to the right one
+  corner(r, b, 1, 1, rx, ryBottom, false);
+  corner(l, b, -1, 1, rx, ryBottom, true);
+  corner(l, t, -1, -1, rx, ryTop, false);
+  path.closeSubpath();
+  return path;
+}
+
 /* Cuts the corners of what is drawn inside "bounds", so that the menu gets the
    corner radius that its theme declares with "menu_radius" and the shape that
    "menu_squircle_k" gives them. Everything is in device pixels and the painter
@@ -1222,11 +1280,31 @@ void Style::drawMenuHighlight(QPainter *painter, const QRect &bounds,
      the size of the highlight, where there is nothing beside it to compare it
      with -- unlike the two spaces, which the eye puts side by side, especially
      when a single item floats in a menu of its own. */
+  /* the corner radii of a concentric highlight (-> "menu_highlight_concentric"),
+     in the units of the painter: the horizontal one and the vertical ones at
+     the top and the bottom; negative while not known */
+  qreal concentricRx = static_cast<qreal>(-1);
+  qreal concentricRyTop = static_cast<qreal>(-1);
+  qreal concentricRyBottom = static_cast<qreal>(-1);
+
+  /* A menu that paints its own body names where it is, as a QRect in its
+     own coordinates ("_kv_menu_body"): the pointed root menu of Surfboard's
+     dock does, whose surface holds its shadow margin and its pointer too, and
+     which isn't known here as a menu with a shadow. Otherwise, the highlight
+     would be placed and rounded after the whole surface. */
   QRect panel;
+  bool panelKnown = false;
+  if (qobject_cast<const QMenu*>(widget))
+  {
+    panel = widget->property("_kv_menu_body").toRect();
+    panelKnown = panel.isValid();
+  }
+  if (!panelKnown)
+    panelKnown = menuPanelRect(widget, panel);
   const QTransform toDev = painter->deviceTransform();
   if (toDev.type() <= QTransform::TxScale
       && toDev.m11() > static_cast<qreal>(0) && toDev.m22() > static_cast<qreal>(0)
-      && menuPanelRect(widget, panel))
+      && panelKnown)
   {
     /* The device pixel an edge falls on, and the edge that falls on a device
        pixel. The painter is asked where it puts things instead of its scale
@@ -1280,6 +1358,28 @@ void Style::drawMenuHighlight(QPainter *painter, const QRect &bounds,
     const int pushedV = qMax(0, qMax(firstTop - devTop - askedTop,
                                      devBottom - lastBottom - askedBottom));
 
+    if (tspec_.menu_highlight_concentric)
+    {
+      /* The corners of the highlight share their centers with those of the
+         menu. So, their radius is the one the menu is cut with (-> menuCornerPath)
+         minus the space between the two at that end -- the space an end item
+         really gets, in device pixels. That space may differ beside the sides
+         and above or below, and so may the radii along the two axes. Every
+         highlight gets the corners of an end one, so that they are all alike
+         and the first and the last nest in the corners of the menu. */
+      const qreal R = qMin(tspec_.menu_radius*pixelRatio,
+                           static_cast<qreal>(qMin(devRight - devLeft,
+                                                   devBottom - devTop))
+                             / static_cast<qreal>(2));
+      const qreal zero = static_cast<qreal>(0);
+      concentricRx = qMax(zero, R - static_cast<qreal>(askedH + pushedH))
+                     / toDev.m11();
+      concentricRyTop = qMax(zero, R - static_cast<qreal>(askedTop + pushedV))
+                        / toDev.m22();
+      concentricRyBottom = qMax(zero, R - static_cast<qreal>(askedBottom + pushedV))
+                           / toDev.m22();
+    }
+
     if (isEndSpace(endRight, endLeft))
     {
       snapped.setLeft(qMax(ownX(devLeft + askedH + pushedH), ownX(itemLeft)));
@@ -1295,6 +1395,24 @@ void Style::drawMenuHighlight(QPainter *painter, const QRect &bounds,
   }
   r = snapped;
   if (!r.isValid()) return;
+
+  if (tspec_.menu_highlight_concentric)
+  { // with the superellipse of the menu (-> menuHighlightPath)
+    if (concentricRx < static_cast<qreal>(0))
+    { // the menu isn't known here; "menu_highlight_radius" is used instead
+      concentricRx = concentricRyTop = concentricRyBottom
+        = snapToDevice(tspec_.menu_highlight_radius, pixelRatio);
+    }
+    painter->save();
+    painter->setPen(Qt::NoPen);
+    painter->setBrush(color);
+    painter->setRenderHint(QPainter::Antialiasing, true);
+    painter->drawPath(menuHighlightPath(r, concentricRx,
+                                        concentricRyTop, concentricRyBottom,
+                                        squircleExponent(tspec_.menu_squircle_k)));
+    painter->restore();
+    return;
+  }
 
   const qreal radius = qMin(snapToDevice(tspec_.menu_highlight_radius, pixelRatio),
                             qMin(r.width(), r.height())/static_cast<qreal>(2));

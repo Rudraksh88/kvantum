@@ -774,6 +774,8 @@ theme_spec ThemeConfig::getThemeSpec()
   v = getValue(KSL("General"),KSL("menu_highlight_radius"));
   if (v.isValid())
     r.menu_highlight_radius = qBound(static_cast<qreal>(0), v.toReal(), static_cast<qreal>(32));
+  v = getValue(KSL("General"),KSL("menu_highlight_concentric"));
+  r.menu_highlight_concentric = v.toBool();
   v = getValue(KSL("General"),KSL("menu_highlight_hmargin"));
   if (v.isValid()) // it may be fractional
     r.menu_highlight_hmargin = qBound(static_cast<qreal>(0), v.toReal(), static_cast<qreal>(32));

@@ -6,6 +6,7 @@ V1.1.9
  * Add a glass outline style for menus ("menu_outline_style=glass"), with its own keys.
  * Add squircle menu corners ("menu_squircle_k").
  * Fix the rendered shadow and outlines of a menu too short for their corner tiles (e.g., with a single item), which were stretched into the menu.
+ * Add concentric menu highlights ("menu_highlight_concentric"), whose corners nest in those of the menu.
 
 V1.1.8
 ---------

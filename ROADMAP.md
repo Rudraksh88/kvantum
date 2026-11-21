@@ -651,6 +651,64 @@ the dock's submenus).
 
 ---
 
+## 14. Concentric highlight, and the menu's own lens corner — done (2026-11-22), **not yet deployed**
+
+**Highlight.** With `menu_highlight_concentric=true`, the highlight's corners
+share their centres with the menu's corners. Their radius is the one the menu
+is cut with (`menu_radius` × scale, at most half the menu, as in
+`menuCornerPath`) minus the gap an *end* item gets, in device pixels: `askedH +
+pushedH` beside the sides, and `askedTop/askedBottom + pushedV` above and
+below, the same numbers `drawMenuHighlight` already places those edges with.
+The shape is a superellipse of `menu_squircle_k` (`menuHighlightPath`, which
+traces corners like `menuCornerPath` but with radii per axis, and per top and
+bottom). Every item gets the corners of an end item, so all highlights look
+alike. Unequal gaps would make the radii differ by axis, and the centres
+would still be shared. For Rancho the gaps are equal: 8 logical px both ways,
+so the corners are 15 − 8 = 7.
+
+This is the "same family, radius minus inset" concentricity of Apple's
+continuous corners, not a parallel offset curve. The gap along the diagonal
+is therefore about 11 % wider than along the edges (2^(1/2 − 1/n) at n =
+2.85). An exact offset of a superellipse can form a cusp where its curvature
+is tightest, which scaling avoids.
+
+Verified with the offscreen probe and a theme copy without outlines or
+shadow colour (geometry unchanged):
+- Single, first and last items at 11 scale factors from 1 to 3: the menu's
+  edge and the highlight's edge each lie within 0.13 px of a superellipse
+  around the same centre.
+- Middle items have pixel-identical corners.
+- Without the key, highlighted and plain menus are byte-identical to the
+  previous build.
+
+**Surfboard's root.** The dock's pointed root sets `WA_X11NetWmWindowTypeMenu`
+so that Kvantum's outline redraws fall outside its body, which makes
+`menuPanelRect()` return the whole surface. Measured from there, the gaps
+exceed the radius and the highlight came out square. The root now publishes
+its body as the dynamic property `_kv_menu_body` (a `QRect` in its own
+coordinates; `publishBodyRect()` in `~/dev/svelte-dock/menu/main.cpp`).
+`drawMenuHighlight()` reads it, and nothing else does, so the outline redraws
+are unchanged. Measured on the root at 2x: its first and last highlights lie
+within 0.13 px of the concentric superellipse. The root's body itself is 0.27
+px off the superellipse, because it draws cubic corners. Surfboard's menu
+tests pass offscreen under Fusion and Kvantum.
+
+**Lens.** Better Blur RX
+(`~/Desktop/kwin-effects-better-blur-dx-2.2.0`) gave every surface's
+refraction the global `RefractionCornerRadius`, snapped to steps of 6.67
+(33 → 33.3 here, against a menu radius of 15). A menu (`usesMenuMask`) now
+gets `MenuRadius`, unsnapped and in the logical units of the lens rect. With
+`MenuSquircle`, it also gets the squircle exponent, measured with the mask's
+own superellipse distance (`squircleRectangleDist` in `refraction*.frag`, the
+formula of `rounded_corners.frag`). So the lens edge runs along the mask edge.
+Other surfaces are unchanged.
+
+The dock's pointed root menu is left out: its blur region carries the arrow
+metadata, so its lens rect isn't the body. Keeping `MenuRadius` equal to
+`menu_radius` (§10) now keeps the lens corner equal too.
+
+---
+
 ## Notes for whoever picks this up
 
 - The style sources are **duplicated by hand**: every change to

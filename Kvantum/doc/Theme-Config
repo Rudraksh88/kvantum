@@ -807,6 +807,25 @@ menu_highlight_radius             Real                The corner radius of the a
                                                       the margins below, a rounded highlight
                                                       floats inside the menu.
 
+menu_highlight_concentric         Boolean             If "true", the corners of the above
+                                                      highlight are concentric with those of the
+                                                      menu, instead of having the radius of
+                                                      "menu_highlight_radius": they share their
+                                                      centers, so that their radius is
+                                                      "menu_radius" minus the space between the
+                                                      highlight and the border, and they are
+                                                      superellipses of "menu_squircle_k" like
+                                                      the corners of the menu. The space is the
+                                                      one an item at an end of the menu gets, in
+                                                      device pixels, so that the first and the
+                                                      last highlights nest in the corners of the
+                                                      menu; every highlight gets the same corners.
+                                                      Where the space beside the sides differs
+                                                      from the one above or below, the radii
+                                                      differ along the two axes. If the space is
+                                                      wider than "menu_radius", the corners are
+                                                      square. "false" by default.
+
 menu_highlight_hmargin
 menu_highlight_vmargin            Real                The horizontal and vertical gaps left
                                                       around the above highlight (zero by

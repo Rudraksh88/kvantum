@@ -178,6 +178,10 @@ typedef struct {
      should be able to follow a fractional item padding */
   qreal menu_highlight_radius;
   qreal menu_highlight_hmargin, menu_highlight_vmargin;
+  /* whether the corners of the highlight are concentric with those of the
+     menu -- their radius being the menu's minus the space between the two,
+     with the shape of "menu_squircle_k" -- instead of "menu_highlight_radius" */
+  bool menu_highlight_concentric;
   /* the space above and below the contents of a menu item, which replaces the
      vertical spacing of the "MenuItem" group; a negative value means that the
      theme decides, as before. It may be fractional: the height of an item is a
@@ -648,6 +652,7 @@ static inline void default_theme_spec(theme_spec &tspec) {
   tspec.menu_bottom_inset = -1;
   tspec.menu_highlight_text_color = QString();
   tspec.menu_highlight_radius = static_cast<qreal>(0);
+  tspec.menu_highlight_concentric = false;
   tspec.menu_highlight_hmargin = static_cast<qreal>(0);
   tspec.menu_highlight_vmargin = static_cast<qreal>(0);
   tspec.menu_item_vpadding = static_cast<qreal>(-1);
