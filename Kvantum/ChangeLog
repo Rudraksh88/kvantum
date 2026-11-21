@@ -5,6 +5,7 @@ V1.1.9
  * Prepare translucent main-window surfaces before a global menubar can create them.
  * Add a glass outline style for menus ("menu_outline_style=glass"), with its own keys.
  * Add squircle menu corners ("menu_squircle_k").
+ * Fix the rendered shadow and outlines of a menu too short for their corner tiles (e.g., with a single item), which were stretched into the menu.
 
 V1.1.8
 ---------

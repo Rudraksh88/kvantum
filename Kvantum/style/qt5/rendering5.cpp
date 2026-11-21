@@ -296,6 +296,14 @@ static void subtractAlpha(QImage &img, const QImage &inner)
 /* Draws the 9 tiles of "tiles" into "bounds", stretching the middle ones.
    The center is skipped because something is always drawn over it.
 
+   Along an axis where the bounds can't hold two corner tiles -- a menu with a
+   single item is shorter than that -- the two corner tiles meet halfway and
+   each is cut there, keeping the part next to its own end. They aren't
+   squeezed into the bounds: that would stretch them, and with them the
+   shadow and the rounded corners of the menu that is cut out of it, which
+   would then fall inside the menu. Tiles that are as long as the bounds along
+   that axis (-> menuShadowTiles, menuOutlineTiles) are thus drawn as they are.
+
    NOTE: The geometry is computed in device pixels and the targets are given as
          real rectangles. Otherwise, with a fractional scale factor, the corner
          tiles would be resampled -- their size in device pixels isn't the
@@ -305,13 +313,37 @@ static void subtractAlpha(QImage &img, const QImage &inner)
 static void drawShadowTiles(QPainter *painter, const QRect &devBounds,
                             const QPixmap &tiles, int sd, qreal pixelRatio)
 {
-  const int md = tiles.width() - 2*sd;
   const int l = devBounds.left();
   const int t = devBounds.top();
   const int w = devBounds.width();
   const int h = devBounds.height();
-  if (md <= 0 || w < 2*sd || h < 2*sd)
-  { // a menu smaller than the tiles (unlikely)
+  const int tw = tiles.width();
+  const int th = tiles.height();
+  if (w <= 0 || h <= 0 || tw <= 0 || th <= 0 || sd <= 0) return;
+
+  /* how an axis of the bounds is split into the part of the first corner tile,
+     the stretched middle and the part of the last corner tile */
+  struct Span {
+    int first; int mid; int last;
+    int srcMid; // the stretchable length of the tiles
+  };
+  auto split = [sd](int len, int tileLen, Span &s) -> bool
+  {
+    if (len >= 2*sd && tileLen > 2*sd)
+    {
+      s = {sd, len - 2*sd, sd, tileLen - 2*sd};
+      return true;
+    }
+    if (len <= tileLen)
+    { // the corner tiles meet halfway
+      s = {len/2, 0, len - len/2, 0};
+      return true;
+    }
+    return false;
+  };
+  Span X, Y;
+  if (!split(w, tw, X) || !split(h, th, Y))
+  { // tiles too small for the bounds (shouldn't happen)
     painter->drawPixmap(QRectF(static_cast<qreal>(l)/pixelRatio,
                                static_cast<qreal>(t)/pixelRatio,
                                static_cast<qreal>(w)/pixelRatio,
@@ -323,6 +355,7 @@ static void drawShadowTiles(QPainter *painter, const QRect &devBounds,
   auto blit = [painter, &tiles, pixelRatio](int x, int y, int w, int h,
                                             const QRect &source)
   {
+    if (w <= 0 || h <= 0 || source.isEmpty()) return;
     painter->drawPixmap(QRectF(static_cast<qreal>(x)/pixelRatio,
                                static_cast<qreal>(y)/pixelRatio,
                                static_cast<qreal>(w)/pixelRatio,
@@ -330,20 +363,24 @@ static void drawShadowTiles(QPainter *painter, const QRect &devBounds,
                         tiles, QRectF(source));
   };
 
-  const int r = l + w - sd;
-  const int b = t + h - sd;
-  const int tw = tiles.width();
-  const int th = tiles.height();
+  const int r = l + X.first + X.mid; // where the last column starts
+  const int b = t + Y.first + Y.mid; // where the last row starts
   // corners
-  blit(l,t,sd,sd, QRect(0,0,sd,sd));
-  blit(r,t,sd,sd, QRect(tw-sd,0,sd,sd));
-  blit(l,b,sd,sd, QRect(0,th-sd,sd,sd));
-  blit(r,b,sd,sd, QRect(tw-sd,th-sd,sd,sd));
+  blit(l,t,X.first,Y.first, QRect(0,0,X.first,Y.first));
+  blit(r,t,X.last,Y.first, QRect(tw-X.last,0,X.last,Y.first));
+  blit(l,b,X.first,Y.last, QRect(0,th-Y.last,X.first,Y.last));
+  blit(r,b,X.last,Y.last, QRect(tw-X.last,th-Y.last,X.last,Y.last));
   // edges
-  blit(l+sd,t,w-2*sd,sd, QRect(sd,0,md,sd));
-  blit(l+sd,b,w-2*sd,sd, QRect(sd,th-sd,md,sd));
-  blit(l,t+sd,sd,h-2*sd, QRect(0,sd,sd,md));
-  blit(r,t+sd,sd,h-2*sd, QRect(tw-sd,sd,sd,md));
+  if (X.mid > 0)
+  {
+    blit(l+X.first,t,X.mid,Y.first, QRect(sd,0,X.srcMid,Y.first));
+    blit(l+X.first,b,X.mid,Y.last, QRect(sd,th-Y.last,X.srcMid,Y.last));
+  }
+  if (Y.mid > 0)
+  {
+    blit(l,t+Y.first,X.first,Y.mid, QRect(0,sd,X.first,Y.srcMid));
+    blit(r,t+Y.first,X.last,Y.mid, QRect(tw-X.last,sd,X.last,Y.srcMid));
+  }
 }
 
 /* Here, instead of using the render() method of QSvgRenderer
@@ -475,10 +512,10 @@ bool Style::renderElement(QPainter *painter,
 static const int SHADOW_MID = 2;
 
 QImage Style::menuShapeMask(const frame_spec &fspec, const interior_spec &ispec,
-                            int len, const QRect &body, qreal pixelRatio) const
-{ // "len" and "body" are in device pixels
-  const int size = qMax(1, len);
-  QImage shape(size, size, QImage::Format_ARGB32_Premultiplied);
+                            const QSize &size, const QRect &body, qreal pixelRatio) const
+{ // "size" and "body" are in device pixels
+  QImage shape(qMax(1, size.width()), qMax(1, size.height()),
+               QImage::Format_ARGB32_Premultiplied);
   if (shape.isNull()) return QImage();
   shape.fill(Qt::transparent);
 
@@ -518,7 +555,8 @@ QImage Style::menuShapeMask(const frame_spec &fspec, const interior_spec &ispec,
 }
 
 QPixmap Style::menuShadowTiles(const frame_spec &fspec, const interior_spec &ispec,
-                               int depth, qreal pixelRatio, int *cornerSize) const
+                               int depth, qreal pixelRatio, int *cornerSize,
+                               const QSize &menuSize) const
 {
   const theme_spec tspec_now = settings_->getCompositeSpec();
   const int radius = qBound(0, tspec_now.menu_shadow_radius, depth);
@@ -550,29 +588,41 @@ QPixmap Style::menuShadowTiles(const frame_spec &fspec, const interior_spec &isp
 
   const int c = fDev + radiusDev;
   const int side = c + depthDev; // the corner tiles are this wide
-  const int len = 2*side + midDev;
   if (cornerSize) *cornerSize = side;
+
+  /* Along an axis where the menu is too short for two corner tiles -- as a
+     menu with a single item often is -- the shape is as long as the menu, and
+     so are the tiles. There, the two corners are close enough to shade the
+     same part of the shadow, which the corner tiles of a longer menu, cut
+     where they meet (-> drawShadowTiles), wouldn't show; and the corner radius
+     may be limited to half the menu (-> menuCornerPath). */
+  const int bw = menuSize.width() > 0 && menuSize.width() < 2*c
+                 ? menuSize.width() : 2*c + midDev;
+  const int bh = menuSize.height() > 0 && menuSize.height() < 2*c
+                 ? menuSize.height() : 2*c + midDev;
 
   /* NOTE: The address of this style object is a part of the key because
            QPixmapCache is shared by the whole app but a style object is
            made anew for each theme. */
-  const QString key = QString("kv_menu_shadow-%1-%2-%3-%4-%5-%6-%7-%8-%9-%10")
+  const QString key = QString("kv_menu_shadow-%1-%2-%3-%4-%5-%6-%7-%8-%9-%10-%11x%12")
                       .arg(reinterpret_cast<quintptr>(this))
                       .arg(fspec.element).arg(ispec.element)
                       .arg(fDev).arg(depthDev).arg(radiusDev)
                       .arg(xOffDev).arg(yOffDev)
-                      .arg(col.rgba()).arg(pixelRatio);
+                      .arg(col.rgba()).arg(pixelRatio)
+                      .arg(bw).arg(bh);
   QPixmap pixmap;
   if (QPixmapCache::find(key, &pixmap))
     return pixmap;
 
   /* the shape whose shadow is to be cast */
-  const QRect body(depthDev, depthDev, 2*c + midDev, 2*c + midDev);
-  const QImage shape = menuShapeMask(fspec, ispec, len, body, pixelRatio);
+  const QRect body(depthDev, depthDev, bw, bh);
+  const QImage shape = menuShapeMask(fspec, ispec,
+                                     QSize(bw + 2*depthDev, bh + 2*depthDev),
+                                     body, pixelRatio);
   if (shape.isNull()) return QPixmap();
-  const int size = shape.width();
 
-  QImage img(size, size, QImage::Format_ARGB32_Premultiplied);
+  QImage img(shape.size(), QImage::Format_ARGB32_Premultiplied);
   if (img.isNull()) return QPixmap();
   img.fill(Qt::transparent);
   {
@@ -600,7 +650,8 @@ QPixmap Style::menuShadowTiles(const frame_spec &fspec, const interior_spec &isp
 
 QPixmap Style::menuOutlineTiles(const frame_spec &fspec, const interior_spec &ispec,
                                 qreal pixelRatio,
-                                int *cornerSize, int *padding) const
+                                int *cornerSize, int *padding,
+                                const QSize &menuSize) const
 {
   const qreal w1 = qBound(static_cast<qreal>(0), tspec_.menu_outline_width, static_cast<qreal>(8));
   const qreal w2 = qBound(static_cast<qreal>(0), tspec_.menu_inner_outline_width, static_cast<qreal>(8));
@@ -643,9 +694,15 @@ QPixmap Style::menuOutlineTiles(const frame_spec &fspec, const interior_spec &is
      stretched middle tiles. */
   const int c = fDev + reach;
   const int side = c + pad;
-  const int len = 2*side + midDev;
   if (cornerSize) *cornerSize = side;
   if (padding) *padding = pad;
+
+  /* as with the shadow tiles, a menu too short (or too narrow) for two corner
+     tiles has its shape made as long as itself along that axis */
+  const int bw = menuSize.width() > 0 && menuSize.width() < 2*c
+                 ? menuSize.width() : 2*c + midDev;
+  const int bh = menuSize.height() > 0 && menuSize.height() < 2*c
+                 ? menuSize.height() : 2*c + midDev;
 
   /* With glass, the dark ring is fainter along the top and bottom than at the
      sides, as the dock draws it: its opacity goes from that of its color at
@@ -662,24 +719,25 @@ QPixmap Style::menuOutlineTiles(const frame_spec &fspec, const interior_spec &is
                               static_cast<qreal>(c))
                      : static_cast<qreal>(1);
 
-  const QString key = QString("kv_menu_outline-%1-%2-%3-%4-%5-%6-%7-%8-%9-%10")
+  const QString key = QString("kv_menu_outline-%1-%2-%3-%4-%5-%6-%7-%8-%9-%10-%11x%12")
                       .arg(reinterpret_cast<quintptr>(this))
                       .arg(fspec.element).arg(ispec.element).arg(fDev)
                       .arg(e1).arg(e2)
                       .arg(col1.rgba()).arg(col2.rgba()).arg(pixelRatio)
                       .arg(glass ? QString("g%1:%2").arg(centerStrength).arg(ramp)
-                                 : QString("d"));
+                                 : QString("d"))
+                      .arg(bw).arg(bh);
   QPixmap pixmap;
   if (QPixmapCache::find(key, &pixmap))
     return pixmap;
 
-  const QRect body(pad, pad, 2*c + midDev, 2*c + midDev);
-  const QImage shape = menuShapeMask(fspec, ispec, len, body, pixelRatio);
+  const QRect body(pad, pad, bw, bh);
+  const QImage shape = menuShapeMask(fspec, ispec, QSize(bw + 2*pad, bh + 2*pad),
+                                     body, pixelRatio);
   if (shape.isNull()) return QPixmap();
-  const int size = shape.width();
 
   /* the outlines are the bands between the shape and its eroded copies */
-  QImage img(size, size, QImage::Format_ARGB32_Premultiplied);
+  QImage img(shape.size(), QImage::Format_ARGB32_Premultiplied);
   if (img.isNull()) return QPixmap();
   img.fill(Qt::transparent);
 
@@ -1537,7 +1595,8 @@ void Style::drawMenuOutline(QPainter *painter, const QRect &devBounds,
   const interior_spec ispec = getInteriorSpec(group);
 
   int side = 0, pad = 0;
-  const QPixmap tiles = menuOutlineTiles(fspec, ispec, pixelRatio, &side, &pad);
+  const QPixmap tiles = menuOutlineTiles(fspec, ispec, pixelRatio, &side, &pad,
+                                         devBounds.size());
   if (tiles.isNull() || side <= 0) return;
   /* the tiles are padded but transparent there */
   drawShadowTiles(painter, devBounds.adjusted(-pad,-pad,pad,pad),
@@ -1567,7 +1626,8 @@ void Style::drawShadowedMenuPanel(QPainter *painter, const QRect &bounds) const
   const int depthDev = qRound(static_cast<qreal>(depth)*pixelRatio);
 
   int side = 0;
-  const QPixmap tiles = menuShadowTiles(fspec, ispec, depth, pixelRatio, &side);
+  const QPixmap tiles = menuShadowTiles(fspec, ispec, depth, pixelRatio, &side,
+                                        devR.size());
   if (!tiles.isNull() && side > 0)
   {
     drawShadowTiles(painter, devR.adjusted(-depthDev,-depthDev,depthDev,depthDev),

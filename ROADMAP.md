@@ -593,6 +593,64 @@ the submenus share that app id and must not become pointed.
 
 ---
 
+## 13. The "exploded" blur of a one-item menu — fixed (2026-11-22), **not yet deployed**
+
+A menu or combo popup with a single entry showed a second, inset box inside
+itself: the ends looked more opaque than the middle, with a hard vertical
+edge about 14 logical px in from each end, and at a larger radius a doubled
+outline. It looked like the compositor's blur was the wrong shape, and two
+sessions chased it there first:
+
+- **Not the refraction lens.** A per-axis cap on the lens of Better Blur RX
+  (uncommitted in that repo) fixes a real fold on wide surfaces, but the box
+  stayed with `RefractionStrength=0`.
+- **Not the blur's downsampling** either, though it fades at `BlurStrength=2`
+  over a striped backdrop. Over a *solid* colour the box was still there, and
+  the blur of a uniform field is uniform whatever happens at its edges.
+
+**Cause.** It was in Kvantum's own pixels (offscreen grab): the background
+alpha is 97 (`#…61`) in the middle but ramps 101 → 126 towards each end and
+drops back to 97 in one step. That was the rendered shadow. Its corner tiles
+are `depth + max(frame, menu_radius) + shadow radius` wide (20 + 30 + 20 = 70
+device px for Rancho at 2x), and a one-item menu with its shadow is only 126
+px tall. Below two corner tiles, `drawShadowTiles()` squeezed the whole tile
+image into the bounds, 2.4x wider and a bit shorter, so the shadow and the
+rounded hole cut out of it reached ~28 px into both ends of the menu. The
+outline tiles had the same fallback. Below about 70 logical px of height,
+every menu was affected. That's why it showed with one item only, and only
+since the rendered shadows.
+
+**Fix.**
+- `drawShadowTiles()` no longer stretches. Along an axis where the corner
+  tiles don't fit, they meet halfway and each keeps the half next to its own
+  end.
+- `menuShadowTiles()` and `menuOutlineTiles()` take the menu's device size.
+  Along such an axis they build the shape as long as the menu itself. The
+  shadow then has both corners shading it, and the corner radius gets the
+  same limit to half the menu that the panel gets (`menuCornerPath`). Cropped
+  tiles from a longer menu would show neither. The size is part of the cache
+  key, but only for those short menus.
+
+**Verified** with the offscreen probes:
+- One-item menu at scale factors 1–3, fractional ones included: the alpha
+  next to both ends equals the background exactly. It was off by 30–33
+  before.
+- The side shadow is now outside the body. Before, there was almost none.
+- 2- and 6-item menus are byte-identical to the installed build.
+- `menu_radius=24` (wider than half the menu): outline pixels stay within
+  5.4 px of the panel edge, against 16.6 px before (the doubled outline).
+- The one-entry combo popup lost its box too.
+- The Qt5 twin compiles.
+
+Surfboard's root menu renders its shadow at full size (`renderShadow` in
+`menu/main.cpp`) and never had this.
+
+**To deploy:** `sudo cmake --install build`, then restart the app that owns
+the menu (plasmashell for tray and global-menu menus, `surfboard-menu` for
+the dock's submenus).
+
+---
+
 ## Notes for whoever picks this up
 
 - The style sources are **duplicated by hand**: every change to

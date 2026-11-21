@@ -243,20 +243,26 @@ class Style : public QCommonStyle {
                         bool usePixmap = false // first make a QPixmap for drawing
                        ) const;
 
-    /* Draw the menu shape into a square image of "len" logical pixels and make
+    /* Draw the menu shape into an image of "size" device pixels and make
        an opaque silhouette of it, to be used for shadows and outlines. */
     QImage menuShapeMask(const frame_spec &fspec, const interior_spec &ispec,
-                         int len, const QRect &body, qreal pixelRatio) const;
+                         const QSize &size, const QRect &body, qreal pixelRatio) const;
     /* Make the 9 tiles of a real (blurred) shadow of the menu shape.
-       The tiles are cached, their corners being (frame width + radius + depth) wide. */
+       The tiles are cached, their corners being (frame width + radius + depth) wide.
+       "menuSize" is the size of the menu, without its shadow, in device pixels:
+       along an axis where it can't hold two corner tiles, the tiles are made
+       for that length. */
     QPixmap menuShadowTiles(const frame_spec &fspec, const interior_spec &ispec,
                             int depth, qreal pixelRatio,
-                            int *cornerSize = nullptr) const;
+                            int *cornerSize = nullptr,
+                            const QSize &menuSize = QSize()) const;
     /* Make the 9 tiles of the menu outlines, which are the bands between the
-       menu silhouette and its eroded copies. Also cached. */
+       menu silhouette and its eroded copies. Also cached; "menuSize" is used as
+       with the shadow tiles. */
     QPixmap menuOutlineTiles(const frame_spec &fspec, const interior_spec &ispec,
                              qreal pixelRatio,
-                             int *cornerSize = nullptr, int *padding = nullptr) const;
+                             int *cornerSize = nullptr, int *padding = nullptr,
+                             const QSize &menuSize = QSize()) const;
     /* Make a cached pixmap of the menu panel, of the given size in device
        pixels, so that its frame has no seams with a fractional scale factor. */
     QPixmap menuPanelPixmap(const frame_spec &fspec, const interior_spec &ispec,
