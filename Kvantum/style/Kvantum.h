@@ -29,6 +29,9 @@
 #include "drag/windowmanager.h"
 #include "themeconfig/ThemeConfig.h"
 #include "blur/blurhelper.h"
+#if !defined NO_KF
+#include "shadow/menushadowhelper.h"
+#endif
 #include "animation/animation.h"
 
 // definitions shared by source files
@@ -432,6 +435,10 @@ class Style : public QCommonStyle {
     bool menuSectionNeedsRule(const QWidget *widget, const QString &text) const;
     /* Get menu margins, including its shadow. */
     int getMenuMargin(bool horiz) const;
+    /* The space that a menu reserves for its shadow inside its own surface:
+       the depth of the shadow, or nothing if the compositor draws the shadow
+       outside the menu (-> compositorMenuShadow_). */
+    int menuShadowReserve(const theme_spec &tspec) const;
     /* Get pure shadow dimensions of menus/tooltips (when compositing is available). */
     void getShadow(const QString &widgetName, int thicknessH, int thicknessV);
     void getShadow(const QString &widgetName, int thickness) {
@@ -574,6 +581,10 @@ class Style : public QCommonStyle {
     ShortcutHandler *itsShortcutHandler_;
     WindowManager *itsWindowManager_;
     BlurHelper *blurHelper_;
+#if !defined NO_KF
+    /* Hands menu shadows to the compositor (-> compositorMenuShadow_). */
+    MenuShadowHelper *menuShadowHelper_;
+#endif
 
     /* The general specification of the theme */
     theme_spec tspec_;
@@ -618,6 +629,10 @@ class Style : public QCommonStyle {
     /* Whether the menu shadow is rendered by Kvantum (-> getShadow), so that
        the outlines are drawn without consulting the composite spec again. */
     bool renderedMenuShadow_;
+    /* Whether the compositor draws the rendered menu shadow outside the menu
+       ("menu_shadow_compositor"; Wayland, with KDE Frameworks), so that no
+       space is reserved for it and menus aren't moved because of it. */
+    bool compositorMenuShadow_;
 
     /* This will be useful if we want to disable compositing under some DEs. */
     bool noComposite_;

@@ -432,6 +432,10 @@ class Style : public QCommonStyle {
     bool menuSectionNeedsRule(const QWidget *widget, const QString &text) const;
     /* Get menu margins, including its shadow. */
     int getMenuMargin(bool horiz) const;
+    /* The space that a menu reserves for its shadow inside its own surface:
+       the depth of the shadow, or nothing if the compositor draws the shadow
+       outside the menu (-> compositorMenuShadow_). */
+    int menuShadowReserve(const theme_spec &tspec) const;
     /* Get pure shadow dimensions of menus/tooltips (when compositing is available). */
     void getShadow(const QString &widgetName, int thicknessH, int thicknessV);
     void getShadow(const QString &widgetName, int thickness) {
@@ -616,6 +620,10 @@ class Style : public QCommonStyle {
     /* Whether the menu shadow is rendered by Kvantum (-> getShadow), so that
        the outlines are drawn without consulting the composite spec again. */
     bool renderedMenuShadow_;
+    /* Whether the compositor draws the rendered menu shadow outside the menu
+       ("menu_shadow_compositor"). It needs KDE Frameworks, which this build
+       doesn't use, and so it is always false here. */
+    bool compositorMenuShadow_;
 
     /* This will be useful if we want to disable compositing under some DEs. */
     bool noComposite_;

@@ -709,6 +709,70 @@ metadata, so its lens rect isn't the body. Keeping `MenuRadius` equal to
 
 ---
 
+## 15. Shadows that reserve nothing: `menu_shadow_compositor` — done (2026-11-25), **not yet deployed**
+
+The rendered shadow lived in a margin of the menu's own surface. Under
+Wayland that margin counted as part of the menu wherever it was placed. Menus
+stayed `depth` away from screen edges, and every position needed correcting
+by it. So shadows had to stay small and tight to keep placement sane.
+
+The August conclusion (memory: Wayland shadow-margin limit) still stands for
+the route it covered: `xdg_surface.set_window_geometry` can't be reached
+through Qt. **This is a different route.** KDE's shadow protocol
+(`KWindowShadow`, i.e. `org_kde_kwin_shadow`, `_KDE_NET_WM_SHADOW` on X11)
+lets the compositor draw a client's shadow *outside* the window. Breeze's
+menus use it.
+
+**How.**
+- With `menu_shadow_compositor=true`, under Wayland, with KF (Qt6, not
+  `WITHOUT_KF`), `menuShadowReserve()` returns 0. It replaces the depth at
+  the four places that reserve space:
+  - `getMenuMargin()`
+  - the `PM_MenuH/VMargin` metrics
+  - the combo popup width
+  - `getShadow()`
+- So `menuShadow_`, `realMenuShadow_` and the `menu_shadow` property are all
+  zero. Sizing, the ~30 position compensations in `eventFiltering.cpp` and
+  the blur region all behave as they do for a shadowless theme, while the
+  panel and outlines still take the rendered-shadow paths (the in-surface
+  tiles get depth 0 and draw nothing).
+- `MenuShadowHelper` (`style/shadow/`) gives every translucent menu and combo
+  popup a `KWindowShadow`. It is made on `Show`, destroyed on `Hide` (the
+  Wayland surface is rebuilt on every show), and remade on `Resize` when the
+  size-dependent tiles change.
+- Detached menus (`WA_X11NetWmWindowTypeMenu`, Surfboard's root) are
+  skipped: they draw their own shadow.
+- The tiles are `menuShadowTiles()` at a pixel ratio of 1, split as
+  `drawShadowTiles()` splits them, with padding = depth.
+
+**KWin's rules, measured with a live probe at 1.5x:**
+- Padding is in logical pixels.
+- One tile image pixel is one logical pixel; the image's dpr is ignored and
+  KWin scales the tiles itself. Hence ratio 1.
+- Tiles may overlap the window and are drawn behind it. Ours reach in by the
+  corner radius plus the blur, with the menu cut out, so they fill the notches
+  the rounded corners leave.
+
+**Verified:**
+- Live, a one-item menu opens at the same spot as before, with the shadow
+  outside it.
+- Asked to open almost at the bottom-right corner of a fullscreen board, the
+  body ends **1 device px** from both screen edges (the AA rim), even at depth
+  30. The installed build left 20 and 29 px at depth 10.
+- Corners are clean.
+- Offscreen, the surface is exactly the body (304×86 against 344×126). The
+  menu's own pixels are identical. The only differences are alpha within 6 px
+  of the edge: the shadow under the AA rim, which KWin now supplies.
+- The Qt5 copy and a `WITHOUT_KF` Qt6 build compile.
+
+**Surfboard.** The root keeps its own margin, because its shadow follows the
+pointer and compositor tiles can't. Its submenu anchor correction (the
+difference between Kvantum's reported margin and the root's) now applies when
+negative too, drawing the submenu in by the root's margin. Its tests pass
+under Fusion and Kvantum.
+
+---
+
 ## Notes for whoever picks this up
 
 - The style sources are **duplicated by hand**: every change to

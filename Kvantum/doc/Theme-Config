@@ -539,7 +539,9 @@ menu_shadow_depth                 Integer             The depth of the shadow me
                                                       sets it to the whole surface without giving
                                                       a style any way of changing it. Under X11,
                                                       the shadow falls outside the screen and the
-                                                      menu touches its edge.
+                                                      menu touches its edge. With a rendered
+                                                      shadow, "menu_shadow_compositor" avoids
+                                                      that under KDE (see below).
 
                                                       Also, see "Theme-Making.pdf" →
                                                       Translucency and Shadow for Menus and
@@ -579,6 +581,28 @@ menu_shadow_color                 #rrggbbaa           The color of a real menu s
 
                                                       It has no effect if "menu_shadow_radius"
                                                       is zero.
+
+menu_shadow_compositor            Boolean             If "true", the compositor draws a real
+                                                      menu shadow outside the menu, instead of
+                                                      the menu drawing it into the space that
+                                                      "menu_shadow_depth" reserves. Nothing is
+                                                      reserved then: a menu opens exactly where
+                                                      it is asked to and can touch the edges of
+                                                      the screen, and the depth and the blur
+                                                      radius of the shadow no longer change where
+                                                      menus or submenus are placed, so the shadow
+                                                      can be as large and as soft as wanted. The
+                                                      depth is how far it reaches outside the
+                                                      menu.
+
+                                                      It works under Wayland with a compositor
+                                                      that takes client shadows (KWin, through
+                                                      KWindowShadow), and needs Kvantum to be
+                                                      built with KDE Frameworks. Elsewhere -- X11,
+                                                      Qt5, or without KDE Frameworks -- the
+                                                      shadow is reserved and drawn as before. It
+                                                      has no effect if "menu_shadow_radius" is
+                                                      zero. "false" by default.
 
 menu_outline_width
 menu_inner_outline_width          Real                The widths of the two menu outlines, which

@@ -1031,6 +1031,18 @@ void Style::polish(QWidget *widget)
       translucentWidgets_.insert(widget);
       connect(widget, &QObject::destroyed, this, &Style::noTranslucency);
 
+#if !defined NO_KF
+      /* the compositor draws the shadow of a menu or a combo popup outside
+         it; a detached menu has none (-> PM_MenuHMargin) */
+      if (menuShadowHelper_
+          && !widget->testAttribute(Qt::WA_X11NetWmWindowTypeMenu)
+          && (qobject_cast<QMenu*>(widget)
+              || (widget->inherits("QComboBoxPrivateContainer") && tspec_.combo_menu)))
+      {
+        menuShadowHelper_->registerWidget(widget);
+      }
+#endif
+
       if (widget->inherits("QComboBoxPrivateContainer"))
       {
         /* A combo popup was never watched, although the event filter has cases
@@ -1126,6 +1138,10 @@ void Style::unpolish(QWidget *widget)
         }
         if (blurHelper_)
           blurHelper_->unregisterWidget(widget);
+#if !defined NO_KF
+        if (menuShadowHelper_)
+          menuShadowHelper_->unregisterWidget(widget);
+#endif
         if ((forcedTranslucency_.contains(widget)
              && !widget->windowFlags().testFlag(Qt::FramelessWindowHint)
              && !widget->windowFlags().testFlag(Qt::X11BypassWindowManagerHint))
@@ -1193,6 +1209,10 @@ void Style::unpolish(QWidget *widget)
     {
       if (blurHelper_)
         blurHelper_->unregisterWidget(widget);
+#if !defined NO_KF
+      if (menuShadowHelper_)
+        menuShadowHelper_->unregisterWidget(widget);
+#endif
       if (qobject_cast<QMenu*>(widget))
         widget->removeEventFilter(this);
       if (translucentWidgets_.contains(widget))

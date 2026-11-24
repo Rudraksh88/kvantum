@@ -361,6 +361,34 @@ Style::Style(bool useDark) : QCommonStyle()
   itsWindowManager_ = nullptr;
   blurHelper_ = nullptr;
 
+  /* A rendered menu shadow is handed to the compositor if the theme asks for
+     it and the compositor can take it: under Wayland, where a popup can't
+     keep a margin for its shadow without that margin counting as a part of
+     the menu wherever the menu is placed (-> MenuShadowHelper). */
+  compositorMenuShadow_ = false;
+#if !defined NO_KF
+  menuShadowHelper_ = nullptr;
+  {
+    const theme_spec tspec_now = settings_->getCompositeSpec();
+    if (tspec_now.menu_shadow_compositor && tspec_now.menu_shadow_radius > 0
+        && !tspec_.shadowless_popup
+        && QGuiApplication::platformName().startsWith(QLatin1String("wayland"), Qt::CaseInsensitive))
+    {
+      compositorMenuShadow_ = true;
+      const int depth = tspec_now.menu_shadow_depth;
+      menuShadowHelper_ = new MenuShadowHelper(this, depth,
+          [this, depth](const QSize &menuSize, int *cornerSize) {
+            frame_spec fspec = getFrameSpec(KSL("Menu"));
+            fspec.expansion = 0;
+            const interior_spec ispec = getInteriorSpec(KSL("Menu"));
+            /* logical pixels: KWin scales the tiles itself */
+            return menuShadowTiles(fspec, ispec, depth, static_cast<qreal>(1),
+                                   cornerSize, menuSize);
+          });
+    }
+  }
+#endif
+
   if (tspec_.x11drag)
   {
     itsWindowManager_ = new WindowManager(this, tspec_.x11drag, tspec_.drag_from_buttons);
@@ -996,6 +1024,11 @@ bool Style::menuSectionNeedsRule(const QWidget *widget, const QString &text) con
   return false;
 }
 
+int Style::menuShadowReserve(const theme_spec &tspec) const
+{
+  return compositorMenuShadow_ ? 0 : tspec.menu_shadow_depth;
+}
+
 int Style::getMenuMargin(bool horiz) const
 {
   int margin = 0;
@@ -1011,7 +1044,7 @@ int Style::getMenuMargin(bool horiz) const
     margin = horiz ? qMax(fspec.left,fspec.right) : qMax(fspec.top,fspec.bottom);
   }
   if (!tspec_.shadowless_popup && !noComposite_) // used without compositing at PM_SubMenuOverlap
-    margin += tspec_now.menu_shadow_depth;
+    margin += menuShadowReserve(tspec_now);
   return margin;
 }
 
@@ -1043,8 +1076,10 @@ void Style::getShadow(const QString &widgetName, int thicknessH, int thicknessV)
     {
       /* The shadow is rendered by blurring the menu shape and so, it isn't
          related to any SVG element. It reserves the same space on all sides,
-         the shadow offsets being limited to that space (-> ThemeConfig). */
-      const int d = tspec_now.menu_shadow_depth;
+         the shadow offsets being limited to that space (-> ThemeConfig) --
+         or none at all, if the compositor draws it outside the menu, so that
+         menus aren't moved because of it (-> menuShadowReserve). */
+      const int d = menuShadowReserve(tspec_now);
       menuShadow_ = {static_cast<qreal>(d), static_cast<qreal>(d),
                      static_cast<qreal>(d), static_cast<qreal>(d)};
       realMenuShadow_ = {d,d,d,d};
@@ -13851,8 +13886,8 @@ int Style::pixelMetric(QStyle::PixelMetric metric, const QStyleOption *option, c
       }
       if (hasShadow)
       {
-        v += tspec_now.menu_shadow_depth;
-        h += tspec_now.menu_shadow_depth;
+        v += menuShadowReserve(tspec_now);
+        h += menuShadowReserve(tspec_now);
         shadowDecided = true;
       }
       /* a margin > 2px could create ugly corners without compositing */
@@ -16895,7 +16930,7 @@ QRect Style::subControlRect(QStyle::ComplexControl control,
           fspec = getFrameSpec(KSL("Menu"));
           space += 2*qMax(qMax(fspec.top,fspec.bottom), qMax(fspec.left,fspec.right))
                    + (!tspec_.shadowless_popup && !noComposite_
-                        ? 2*settings_->getCompositeSpec().menu_shadow_depth
+                        ? 2*menuShadowReserve(settings_->getCompositeSpec())
                         : 0)
                    - extraComboWidth(opt, hasIcon);
 

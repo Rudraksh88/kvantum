@@ -82,6 +82,9 @@ if(QT_VERSION_MAJOR EQUAL 6)
       drag/windowmanager.cpp
       themeconfig/ThemeConfig.cpp
       animation/animation.cpp)
+  if(NOT WITHOUT_KF)
+    list(APPEND kvantum_SOURCES shadow/menushadowhelper.cpp)
+  endif()
 elseif(QT_VERSION_MAJOR EQUAL 5)
   set(kvantum_SOURCES
       qt5/Kvantum5.cpp
