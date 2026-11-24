@@ -570,7 +570,9 @@ menu_shadow_y_offset              Integer             The horizontal and vertica
                                                       are limited to the free space that is left
                                                       by the blur radius, i.e. to
                                                       ±(menu_shadow_depth − menu_shadow_radius),
-                                                      so that the shadow isn't cut.
+                                                      so that the shadow isn't cut -- or to
+                                                      ±menu_shadow_depth with
+                                                      "menu_shadow_compositor".
 
                                                       They have no effect if
                                                       "menu_shadow_radius" is zero.
@@ -585,15 +587,20 @@ menu_shadow_color                 #rrggbbaa           The color of a real menu s
 menu_shadow_compositor            Boolean             If "true", the compositor draws a real
                                                       menu shadow outside the menu, instead of
                                                       the menu drawing it into the space that
-                                                      "menu_shadow_depth" reserves. Nothing is
-                                                      reserved then: a menu opens exactly where
-                                                      it is asked to and can touch the edges of
-                                                      the screen, and the depth and the blur
-                                                      radius of the shadow no longer change where
-                                                      menus or submenus are placed, so the shadow
-                                                      can be as large and as soft as wanted. The
-                                                      depth is how far it reaches outside the
-                                                      menu.
+                                                      "menu_shadow_depth" reserves. Only a
+                                                      small clearance from the screen edges is
+                                                      reserved then ("menu_edge_clearance"): a
+                                                      menu opens exactly where it is asked to,
+                                                      and the depth, the blur radius and the
+                                                      offsets of the shadow no longer change
+                                                      where menus or submenus are placed, so the
+                                                      shadow can be as large and as soft as
+                                                      wanted. The blur radius is still limited
+                                                      to the depth, but the offsets are limited
+                                                      to the depth alone, not to what the blur
+                                                      leaves of it: the shadow reaches outside
+                                                      the menu as far as its blur radius and its
+                                                      offsets take it.
 
                                                       It works under Wayland with a compositor
                                                       that takes client shadows (KWin, through
@@ -603,6 +610,18 @@ menu_shadow_compositor            Boolean             If "true", the compositor 
                                                       shadow is reserved and drawn as before. It
                                                       has no effect if "menu_shadow_radius" is
                                                       zero. "false" by default.
+
+menu_edge_clearance               Integer             With "menu_shadow_compositor", the space
+                                                      that a menu keeps from the edges of the
+                                                      screen where the compositor pushes it
+                                                      against them (4 by default, up to 32). It
+                                                      is reserved inside the menu, as the whole
+                                                      shadow is without the compositor, but it
+                                                      is so small that it shows only there: the
+                                                      position of the menu is corrected for it
+                                                      elsewhere. The shadow is drawn under it. A
+                                                      menu pushed against the bottom of the
+                                                      screen may keep up to twice this space.
 
 menu_outline_width
 menu_inner_outline_width          Real                The widths of the two menu outlines, which

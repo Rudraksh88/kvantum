@@ -973,7 +973,7 @@ bool Style::menuSectionNeedsRule(const QWidget *widget, const QString &text) con
 
 int Style::menuShadowReserve(const theme_spec &tspec) const
 {
-  return compositorMenuShadow_ ? 0 : tspec.menu_shadow_depth;
+  return compositorMenuShadow_ ? tspec.menu_edge_clearance : tspec.menu_shadow_depth;
 }
 
 int Style::getMenuMargin(bool horiz) const

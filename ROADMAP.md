@@ -771,6 +771,25 @@ difference between Kvantum's reported margin and the root's) now applies when
 negative too, drawing the submenu in by the root's margin. Its tests pass
 under Fusion and Kvantum.
 
+**Follow-ups (2026-11-25, after the first live use).**
+- **Clearance.** Menus pushed against a screen edge now keep a small
+  `menu_edge_clearance` (4 by default). It is reserved in the surface, so
+  Kvantum's existing compensation puts the body exactly where asked
+  everywhere else. Nothing is drawn in it; the compositor shadow starts at the
+  body under it. Measured at the screen corner: 10 device px right and 12
+  bottom at 1.5x, where it touched before.
+- **Offsets.** With the compositor shadow, the offsets are limited to ±depth
+  instead of `depth − radius`. A blur as large as the depth (Rancho: depth 64,
+  radius 200 → 64) used to leave them no room at all. The tiles reach
+  `radius + max |offset|`. Measured: `y_offset=12` moves the shadow from
+  21.9/22.7 (above/below) to 0.2/28.4.
+- **Surfboard widths.** The root's margin had grown to the theme's 64 px a
+  side, and `setMaximumWidth(420)` capped the whole surface, margin included.
+  Rows and the header ran up to 77 px past the body. The width limits now
+  apply to the body. The root's margin is the shadow's reach, so it carries
+  the same offsets as Kvantum's menus. The header's minimum width keeps its
+  left padding on the right.
+
 ---
 
 ## Notes for whoever picks this up

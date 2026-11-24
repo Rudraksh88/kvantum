@@ -669,9 +669,31 @@ theme_spec ThemeConfig::getCompositeSpec()
                                                       compositeSpecs_.menu_shadow_depth);
         if (compositeSpecs_.menu_shadow_radius > 0)
         {
-          /* the shadow shouldn't be cut by the reserved space */
-          const int maxOffset = compositeSpecs_.menu_shadow_depth
-                                - compositeSpecs_.menu_shadow_radius;
+          /* With "menu_shadow_compositor", which takes effect only under
+             Wayland and with KDE Frameworks, the compositor draws the shadow
+             outside the menu and nothing is reserved for it but a clearance
+             from the screen edges (-> Style::menuShadowReserve). Then, the
+             offsets are only limited to the depth, the compositor's tiles
+             being made as large as the blur and the offsets need. */
+          bool compositor = false;
+#if !defined NO_KF
+          v = getValue(KSL("General"),KSL("menu_shadow_compositor"));
+          compositor = v.toBool()
+                       && QGuiApplication::platformName().startsWith(QLatin1String("wayland"),
+                                                                     Qt::CaseInsensitive);
+#endif
+          compositeSpecs_.menu_shadow_compositor = compositor;
+          if (compositor)
+          {
+            v = getValue(KSL("General"),KSL("menu_edge_clearance"));
+            if (v.isValid())
+              compositeSpecs_.menu_edge_clearance = qBound(0, v.toInt(), 32);
+          }
+          /* otherwise, the shadow shouldn't be cut by the reserved space */
+          const int maxOffset = compositor
+                                ? compositeSpecs_.menu_shadow_depth
+                                : compositeSpecs_.menu_shadow_depth
+                                  - compositeSpecs_.menu_shadow_radius;
           v = getValue(KSL("General"),KSL("menu_shadow_x_offset"));
           if (v.isValid())
             compositeSpecs_.menu_shadow_x_offset = qBound(-maxOffset,v.toInt(),maxOffset);
@@ -685,8 +707,6 @@ theme_spec ThemeConfig::getCompositeSpec()
             if (!col.isEmpty())
               compositeSpecs_.menu_shadow_color = col;
           }
-          v = getValue(KSL("General"),KSL("menu_shadow_compositor"));
-          compositeSpecs_.menu_shadow_compositor = v.toBool();
         }
       }
     }

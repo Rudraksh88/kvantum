@@ -1743,9 +1743,13 @@ void Style::drawShadowedMenuPanel(QPainter *painter, const QRect &bounds) const
   const QRect devR = deviceRect(R, pixelRatio);
   const int depthDev = qRound(static_cast<qreal>(depth)*pixelRatio);
 
+  /* the compositor draws the shadow outside the menu; the margin is only a
+     clearance from the screen edges then (-> menuShadowReserve) */
   int side = 0;
-  const QPixmap tiles = menuShadowTiles(fspec, ispec, depth, pixelRatio, &side,
-                                        devR.size());
+  const QPixmap tiles = compositorMenuShadow_
+                        ? QPixmap()
+                        : menuShadowTiles(fspec, ispec, depth, pixelRatio, &side,
+                                          devR.size());
   if (!tiles.isNull() && side > 0)
   {
     drawShadowTiles(painter, devR.adjusted(-depthDev,-depthDev,depthDev,depthDev),

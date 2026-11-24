@@ -371,18 +371,25 @@ Style::Style(bool useDark) : QCommonStyle()
   {
     const theme_spec tspec_now = settings_->getCompositeSpec();
     if (tspec_now.menu_shadow_compositor && tspec_now.menu_shadow_radius > 0
-        && !tspec_.shadowless_popup
-        && QGuiApplication::platformName().startsWith(QLatin1String("wayland"), Qt::CaseInsensitive))
+        && !tspec_.shadowless_popup)
     {
       compositorMenuShadow_ = true;
-      const int depth = tspec_now.menu_shadow_depth;
-      menuShadowHelper_ = new MenuShadowHelper(this, depth,
-          [this, depth](const QSize &menuSize, int *cornerSize) {
+      /* The shadow reaches outside the menu as far as its blur and its
+         offsets take it -- the offsets aren't limited to what the blur leaves
+         of the depth here (-> ThemeConfig) -- and at least to the edge of the
+         clearance that the menu reserves (-> menuShadowReserve). */
+      const int clearance = tspec_now.menu_edge_clearance;
+      const int extent = qMax(clearance,
+                              tspec_now.menu_shadow_radius
+                              + qMax(qAbs(tspec_now.menu_shadow_x_offset),
+                                     qAbs(tspec_now.menu_shadow_y_offset)));
+      menuShadowHelper_ = new MenuShadowHelper(this, extent, clearance,
+          [this, extent](const QSize &menuSize, int *cornerSize) {
             frame_spec fspec = getFrameSpec(KSL("Menu"));
             fspec.expansion = 0;
             const interior_spec ispec = getInteriorSpec(KSL("Menu"));
             /* logical pixels: KWin scales the tiles itself */
-            return menuShadowTiles(fspec, ispec, depth, static_cast<qreal>(1),
+            return menuShadowTiles(fspec, ispec, extent, static_cast<qreal>(1),
                                    cornerSize, menuSize);
           });
     }
@@ -1026,7 +1033,7 @@ bool Style::menuSectionNeedsRule(const QWidget *widget, const QString &text) con
 
 int Style::menuShadowReserve(const theme_spec &tspec) const
 {
-  return compositorMenuShadow_ ? 0 : tspec.menu_shadow_depth;
+  return compositorMenuShadow_ ? tspec.menu_edge_clearance : tspec.menu_shadow_depth;
 }
 
 int Style::getMenuMargin(bool horiz) const

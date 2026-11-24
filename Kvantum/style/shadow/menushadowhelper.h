@@ -53,7 +53,10 @@ class MenuShadowHelper : public QObject
        at a pixel ratio of 1, and gives the size of their corners. */
     using TileMaker = std::function<QPixmap(const QSize &menuSize, int *cornerSize)>;
 
-    MenuShadowHelper (QObject *parent, int depth, TileMaker tiles);
+    /* "extent" is how far the shadow reaches outside the menu, and
+       "clearance" the margin that the menu reserves inside its surface, which
+       the shadow is drawn under (-> Style::menuShadowReserve). */
+    MenuShadowHelper (QObject *parent, int extent, int clearance, TileMaker tiles);
     ~MenuShadowHelper() override;
 
     void registerWidget (QWidget *widget);
@@ -72,7 +75,8 @@ class MenuShadowHelper : public QObject
       qint64 tilesKey = 0; // the tiles it was made with
     };
 
-    int depth_;
+    int extent_;
+    int clearance_;
     TileMaker tiles_;
     QHash<const QObject*, Shadow> shadows_;
 };

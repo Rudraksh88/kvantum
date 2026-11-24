@@ -147,6 +147,10 @@ typedef struct {
      instead of the menu drawing it into a margin that it reserves for it
      (Wayland, with KDE Frameworks) */
   bool menu_shadow_compositor;
+  /* with "menu_shadow_compositor", the space a menu keeps from the screen
+     edges where the compositor pushes it against them: it is reserved inside
+     the menu, as the whole shadow is otherwise, and nothing is drawn in it */
+  int menu_edge_clearance;
   /* widths and colors of the two menu outlines, which are drawn by the code
      (without any SVG element) around the shape of the menu, the inner one
      coming right after the outer one. The widths may be fractional: they are
@@ -649,6 +653,7 @@ static inline void default_theme_spec(theme_spec &tspec) {
   tspec.menu_shadow_y_offset = 0;
   tspec.menu_shadow_color = QString("#00000080");
   tspec.menu_shadow_compositor = false;
+  tspec.menu_edge_clearance = 4;
   tspec.menu_outline_width = static_cast<qreal>(0);
   tspec.menu_inner_outline_width = static_cast<qreal>(0);
   tspec.menu_outline_color = QString("#00000060");

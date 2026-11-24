@@ -685,8 +685,9 @@ theme_spec ThemeConfig::getCompositeSpec()
             if (!col.isEmpty())
               compositeSpecs_.menu_shadow_color = col;
           }
-          v = getValue(KSL("General"),KSL("menu_shadow_compositor"));
-          compositeSpecs_.menu_shadow_compositor = v.toBool();
+          /* "menu_shadow_compositor" needs KDE Frameworks, which this build
+             doesn't use: the shadow is always reserved (-> Kvantum5) */
+          compositeSpecs_.menu_shadow_compositor = false;
         }
       }
     }

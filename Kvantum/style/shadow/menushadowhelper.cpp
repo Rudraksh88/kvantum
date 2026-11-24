@@ -29,9 +29,11 @@
 
 namespace Kvantum {
 
-MenuShadowHelper::MenuShadowHelper (QObject *parent, int depth, TileMaker tiles)
+MenuShadowHelper::MenuShadowHelper (QObject *parent, int extent, int clearance,
+                                    TileMaker tiles)
     : QObject (parent),
-      depth_ (qMax(0, depth)),
+      extent_ (qMax(0, extent)),
+      clearance_ (qBound(0, clearance, qMax(0, extent))),
       tiles_ (std::move(tiles))
 {
 }
@@ -134,8 +136,16 @@ void MenuShadowHelper::install (QWidget *widget)
     return;
   }
 
+  /* the menu itself, inside the clearance it reserves */
+  const QSize menuSize = widget->size().shrunkBy(QMargins(clearance_, clearance_,
+                                                          clearance_, clearance_));
+  if (menuSize.isEmpty())
+  {
+    uninstall(widget);
+    return;
+  }
   int corner = 0;
-  const QPixmap tiles = tiles_(widget->size(), &corner);
+  const QPixmap tiles = tiles_(menuSize, &corner);
   if (tiles.isNull() || corner <= 0)
   {
     uninstall(widget);
@@ -171,8 +181,11 @@ void MenuShadowHelper::install (QWidget *widget)
   s.shadow->setBottomTile(makeTile(image, QRect(qMin(xf, w - 1), yb, xm, yl)));
   s.shadow->setBottomLeftTile(makeTile(image, QRect(0, yb, xf, yl)));
   s.shadow->setLeftTile(makeTile(image, QRect(0, qMin(yf, h - 1), xf, ym)));
-  /* the tiles reach outside the menu by the depth of the shadow */
-  s.shadow->setPadding(QMargins(depth_, depth_, depth_, depth_));
+  /* The tiles reach outside the menu by the extent of the shadow, and the
+     menu is inside its clearance; so, they reach outside the window by the
+     difference, their part over the clearance being drawn behind it. */
+  const int pad = extent_ - clearance_;
+  s.shadow->setPadding(QMargins(pad, pad, pad, pad));
   s.shadow->setWindow(window);
   s.shadow->create();
 }
