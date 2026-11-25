@@ -516,13 +516,28 @@ menu_scroll_fade                  Integer             With scrollable menus, the
                                                       scrolled menu fade out towards its scroll
                                                       arrows instead of being cut where the
                                                       arrows begin: they slide under the row of
-                                                      an arrow, fading from nothing at its outer
-                                                      edge to full this many pixels past it, and
-                                                      the arrow is drawn over them. Zero (the
-                                                      default) keeps the cut; at most 128. The
-                                                      selected item isn't faded, so that it stays
-                                                      readable where the keyboard scrolls it to,
-                                                      which is partly under an arrow.
+                                                      an arrow and the margin beyond it, fading
+                                                      from nothing at the edge of the menu to
+                                                      full this many pixels past the row. The
+                                                      fade shows that there is more to scroll
+                                                      to, so the arrows aren't drawn; their rows
+                                                      still scroll the menu when hovered. Combo
+                                                      popups keep their arrows.
+
+                                                      The fade is full wherever something is
+                                                      hidden past an edge, and it comes in and
+                                                      goes out over a moment, when the menu
+                                                      starts being scrolled and when it reaches
+                                                      an end. (Qt scrolls a menu by whole items;
+                                                      they aren't drawn elsewhere to make that
+                                                      glide, since Qt would still find them where
+                                                      it put them.) The selected item fades only under
+                                                      the arrow's row, so that it stays readable
+                                                      where the keyboard scrolls it to, which is
+                                                      partly under it.
+
+                                                      Zero (the default) keeps the cut and the
+                                                      arrows; at most 128.
 
 menu_separator_height             Integer             The height of menu separators. 10 by
                                                       default and always between 1 and 16 px.

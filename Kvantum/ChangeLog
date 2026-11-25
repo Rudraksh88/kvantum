@@ -8,7 +8,8 @@ V1.1.9
  * Fix the rendered shadow and outlines of a menu too short for their corner tiles (e.g., with a single item), which were stretched into the menu.
  * Add concentric menu highlights ("menu_highlight_concentric"), whose corners nest in those of the menu.
  * Let the compositor draw a rendered menu shadow outside the menu ("menu_shadow_compositor"), so that no space is reserved for it under Wayland but a small clearance from the screen edges ("menu_edge_clearance"), and its offsets are limited to its depth alone.
- * Fade the items of a scrolled menu out under its scroll arrows ("menu_scroll_fade") instead of cutting them.
+ * Fade the items of a scrolled menu out under its scroll arrows ("menu_scroll_fade") instead of cutting them, and leave the arrows out then.
+ * Don't let a scrolled menu scroll down on a wheel event that goes neither up nor down (a horizontal one, or those a touchpad sends around its strokes), and scroll it by an item for every wheel notch's worth of a touchpad's small steps.
 
 V1.1.8
 ---------

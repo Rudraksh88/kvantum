@@ -812,9 +812,52 @@ lands on top. The panel underneath is untouched.
   visible items: Qt scrolls by moving their rects.
 - Unscrolled, only the bottom fades; scrolled to the end, only the top.
 
-**The selected item is never faded.** Qt's keyboard scrolling stops the
-selected item partly under the down arrow (a stock quirk, visible with the
-hard clip too), where it would fade away. It keeps Qt's clip instead.
+**Refinements (2026-11-25, after a live look).**
+- **The selected row fades only within the arrow row.** Qt's keyboard
+  scrolling stops the selected row partly under the arrow (a stock quirk,
+  visible with the hard clip too). Exempting it entirely left a hard cut on
+  hover. Now it's drawn under the arrow row like the others, but its ramp is
+  only the row's height, so the part outside the row stays readable.
+- **The fade eases in and out.** It is full wherever something is hidden
+  past an edge, but `menuFadeStrengths()` moves each end's strength linearly
+  toward 0 or 1 over 160 ms (smoothstepped where it's used), so it comes in
+  when scrolling starts and goes out at the ends. A menu shown anew starts at
+  its targets (cleared on `QEvent::Show`). Measured: 30 ms after the first
+  wheel step the fade band's text alpha is 15.7, settling to 9.5.
+- **Tried and dropped: gliding the scroll steps.** Rows were drawn offset back
+  to where they were and eased into place. Qt still hit-tests them where it
+  put them, so hovering selected a different row from the one drawn there,
+  and Qt then scrolled to keep that row visible. The result was elastic
+  snapping, and the last row was out of reach. Qt's partial repaints (hover
+  changes, scroll steps) also left blank rows until the next full frame.
+  Smooth pixel scrolling needs QMenu to scroll by pixels itself; its scroll
+  offset is private.
+
+**Second live round (2026-11-25).**
+- **The wheel: a stock Qt bug.** `QMenu::wheelEvent` scrolls one row per
+  event, up if `angleDelta().y() > 0` and *down otherwise*. Measured: a zero
+  delta and a horizontal delta each scrolled a row down, and a ±15 touchpad
+  step scrolled a whole row. Touchpad gestures therefore drifted down and
+  the top was hard to reach. Kvantum's menu filter now drops wheel events
+  with no vertical delta and accumulates the rest: one row per 120, reset on
+  a reversal and on `Show`. Measured: zero, horizontal and single ±15 deltas
+  do nothing; 8 × −15 gives exactly one row. This applies whether or not the
+  fade is on.
+- **The band below the last row.** Qt never asks to draw a row whose top is
+  below the lower arrow row's inner edge (or whose bottom is above the upper
+  one's), even though it reaches into the margin beyond. Measured: rows
+  1150–1177 were drawn, 1177–1204 never asked for. So the last row Qt asks
+  for draws the skipped ones too, with options built as
+  `QMenu::initStyleOption()` builds them: text plus shortcut, icon, check
+  type, submenu, default, separator or section, enabled state, font. The
+  fade now runs from the panel's own edge (`menuPanelRect()`), through the
+  margin and the arrow row, to `menu_scroll_fade` px past it, so content
+  reaches the edge.
+
+**No arrows with the fade.** The fade itself shows that there is more to
+scroll to, so `CE_MenuScroller` draws nothing for a faded QMenu. The arrow
+rows stay, since Qt scrolls while they are hovered. Combo popups aren't faded
+and keep their arrows.
 
 Default 0 changes nothing. The Qt5 copy compiles.
 

@@ -16,6 +16,7 @@
  */
 
 #include "Kvantum.h"
+#include <QWheelEvent>
 
 #include <QPainter>
 #include <QTimer>
@@ -149,6 +150,27 @@ bool Style::eventFilter(QObject *o, QEvent *e)
   QWidget *w = qobject_cast<QWidget*>(o);
 
   switch (e->type()) {
+  /* Qt scrolls a scrolled menu by a whole item for every wheel event: up if
+     its vertical delta is positive and down otherwise (-> QMenu::wheelEvent),
+     so that one without a vertical delta -- a horizontal one, or one of those
+     a touchpad sends around its strokes -- scrolls the menu down, and every
+     small step of a touchpad scrolls it by an item. So, a menu ignores the
+     wheel events that go neither up nor down, and counts the others in
+     eighths of a degree, as a wheel turns: an item for every 120, the event
+     that completes one going on to Qt, which only reads its direction. */
+  case QEvent::Wheel:
+    if (QMenu *menu = qobject_cast<QMenu*>(o))
+    {
+      const int dy = static_cast<QWheelEvent*>(e)->angleDelta().y();
+      if (dy == 0) return true;
+      int &delta = menuWheelDeltas_[menu];
+      if ((delta > 0) != (dy > 0)) delta = 0; // the direction has changed
+      delta += dy;
+      if (qAbs(delta) < 120) return true;
+      delta -= delta > 0 ? 120 : -120;
+    }
+    break;
+
   case QEvent::Paint:
     if (w)
     {
@@ -952,6 +974,9 @@ bool Style::eventFilter(QObject *o, QEvent *e)
 
       if (QMenu *menu = qobject_cast<QMenu*>(o))
       {
+        /* a menu that is shown anew starts afresh */
+        menuFadeAnims_.remove(menu);
+        menuWheelDeltas_.remove(menu);
         //if (isLibreoffice_) break;
         if (w->testAttribute(Qt::WA_X11NetWmWindowTypeMenu)) break; // detached menu
         if (w->testAttribute(Qt::WA_StyleSheetTarget)) break; // not drawn by Kvantum (see PM_MenuHMargin)

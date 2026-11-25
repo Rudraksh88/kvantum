@@ -367,6 +367,7 @@ Style::Style(bool useDark) : QCommonStyle()
      the menu wherever the menu is placed (-> MenuShadowHelper). */
   compositorMenuShadow_ = false;
   inMenuFadeLayer_ = false;
+  menuFadeTimer_ = nullptr;
 #if !defined NO_KF
   menuShadowHelper_ = nullptr;
   {
@@ -7164,6 +7165,15 @@ void Style::drawControl(QStyle::ControlElement element,
     }
 
     case CE_MenuScroller : {
+      /* With a faded scroll edge, the fade itself shows that there is more
+         to scroll to, and the items slide under the arrow's row: the arrow
+         isn't drawn, while the row still scrolls the menu when hovered. Combo
+         popups aren't faded and keep their arrows (-> drawFadedMenuItem). */
+      if (tspec_.menu_scroll_fade > 0 && qobject_cast<const QMenu*>(widget)
+          && !widget->testAttribute(Qt::WA_StyleSheetTarget))
+      {
+        break;
+      }
       /*if (enoughContrast(standardPalette().color(QPalette::WindowText),
           getFromRGBA(getLabelSpec(KSL("MenuItem")).normalColor)))
       {

@@ -24,6 +24,8 @@
 #include <QAbstractItemView>
 #include <QToolButton>
 #include <QTextOption>
+#include <QPointer>
+#include <QElapsedTimer>
 
 #include "shortcuthandler5.h"
 #include "windowmanager5.h"
@@ -441,6 +443,11 @@ class Style : public QCommonStyle {
        ("menu_scroll_fade"), and returns false if the item isn't faded. */
     bool drawFadedMenuItem(const QStyleOption *option, QPainter *painter,
                            const QWidget *widget) const;
+    /* How far the fades at the two ends of a scrolled menu have come in
+       (-> drawFadedMenuItem), as they ease in and out. */
+    void menuFadeStrengths(const QWidget *menu, bool up, bool down,
+                           qreal &upAmount, qreal &downAmount) const;
+    void stepMenuFades() const;
     /* Get pure shadow dimensions of menus/tooltips (when compositing is available). */
     void getShadow(const QString &widgetName, int thicknessH, int thicknessV);
     void getShadow(const QString &widgetName, int thickness) {
@@ -632,6 +639,18 @@ class Style : public QCommonStyle {
     /* Whether a menu item is being drawn into its fade layer
        (-> drawFadedMenuItem), so that it is drawn there as usual. */
     mutable bool inMenuFadeLayer_;
+    /* the fades of scrolled menus as they ease in and out (-> menuFadeStrengths) */
+    struct MenuFadeAnim {
+      QPointer<QWidget> menu;
+      qreal up = 0, down = 0;             // how far they have come in
+      qreal upTarget = 0, downTarget = 0;
+    };
+    mutable QHash<const QWidget*, MenuFadeAnim> menuFadeAnims_;
+    /* the wheel deltas a menu has received towards its next scroll step
+       (-> eventFilter, QEvent::Wheel) */
+    QHash<const QObject*, int> menuWheelDeltas_;
+    mutable QTimer *menuFadeTimer_;
+    mutable QElapsedTimer menuFadeClock_;
 
     /* This will be useful if we want to disable compositing under some DEs. */
     bool noComposite_;

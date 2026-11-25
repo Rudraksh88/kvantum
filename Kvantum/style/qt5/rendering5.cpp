@@ -27,6 +27,11 @@
 #include <QMenu>
 #include <QComboBox>
 #include <QAbstractItemView>
+#include <QWidgetAction>
+#include <QActionGroup>
+#include <QTimer>
+#include <QElapsedTimer>
+#include <cmath>
 
 #include <vector>
 
@@ -1239,18 +1244,28 @@ static inline bool isEndSpace(qreal measured, qreal asked)
    rows of the arrows), and the cut stays a hard edge however the item is
    drawn. With "menu_scroll_fade", an item that is within that distance of a
    shown arrow is drawn into a layer instead, and the layer is drawn under the
-   arrow's row too, as content sliding under it: its alpha fades from nothing
-   at the outer edge of that row, through it, to full that distance past it.
-   Qt draws the arrow afterwards, over it. Only the item fades -- its text,
-   icons and highlight -- while the panel under it, which is drawn before the
-   items, stays as it is.
+   arrow's row and the margin beyond it too, as content sliding to the edge
+   of the menu: its alpha fades from nothing at that edge, through the margin
+   and the row, to full that distance past the row, so that no band is left
+   where the items stop short of the edge. The arrows aren't drawn then
+   (-> CE_MenuScroller). Only the item fades --
+   its text, icons and highlight -- while the panel under it, which is drawn
+   before the items, stays as it is.
+
+   The fade is full wherever something is hidden past the edge, but it comes
+   in and goes out over a moment (-> menuFadeStrengths) instead of at once,
+   when a menu starts being scrolled and when it reaches an end. Qt scrolls by
+   whole items, and the items are drawn where Qt puts them: drawing them
+   elsewhere, to make the steps glide, was tried and dropped, because Qt
+   still finds the item under the mouse where it put it, and so selected an
+   item that wasn't the one drawn there and scrolled to it.
 
    Qt scrolls a menu by moving the rectangles of its items
-   (-> QMenuPrivate::scrollMenu), which actionGeometry() gives: an item above
-   the top of the item area means that the menu is scrolled down and shows its
-   up arrow, and one below the bottom of that area that it shows its down
-   arrow. The arrows are where Qt puts them: PM_MenuScrollerHeight high, inside
-   the panel width and the vertical margin of the menu (measured with Qt 6.12:
+   (-> QMenuPrivate::scrollMenu), which actionGeometry() gives: how far the
+   first item is above the top of the item area is how far the menu is
+   scrolled, and how far the last one is below its bottom how much is left.
+   The arrows are where Qt puts them: PM_MenuScrollerHeight high, inside the
+   panel width and the vertical margin of the menu (measured with Qt 6.12:
    the items are cut 16 + 16 px from the top of a menu whose margin and
    scroller height are both 16). */
 bool Style::drawFadedMenuItem(const QStyleOption *option, QPainter *painter,
@@ -1264,119 +1279,306 @@ bool Style::drawFadedMenuItem(const QStyleOption *option, QPainter *painter,
   if (menu == nullptr || !r.isValid() || widget->testAttribute(Qt::WA_StyleSheetTarget))
     return false;
 
-  QRect first, last;
+  /* the visible items, with the places Qt has given them */
+  QList<QPair<QAction*, QRect>> items;
   const QList<QAction*> actions = menu->actions();
   for (QAction *a : actions)
   {
     if (!a->isVisible()) continue;
     const QRect g = menu->actionGeometry(a);
-    if (!g.isValid()) continue;
-    if (!first.isValid()) first = g;
-    last = g;
+    if (g.isValid()) items.append(qMakePair(a, g));
   }
-  if (!first.isValid()) return false;
+  if (items.isEmpty()) return false;
+  const QRect first = items.first().second;
+  const QRect last = items.last().second;
 
   const int fw = pixelMetric(PM_MenuPanelWidth, nullptr, menu);
   const int vm = pixelMetric(PM_MenuVMargin, nullptr, menu);
   const int scroller = pixelMetric(PM_MenuScrollerHeight, nullptr, menu);
   const QMargins cm = menu->contentsMargins();
-  const bool upArrow = first.top() < fw + vm + cm.top();
-  const bool downArrow = last.top() + last.height() > menu->height() - fw - vm - cm.bottom();
-  if (!upArrow && !downArrow) return false;
-
-  /* the outer edges of the arrows' rows, where the fade begins, and the inner
-     ones, where Qt cuts the items */
+  /* the outer edges of the arrows' rows and the inner ones, where Qt cuts
+     the items */
   const qreal upOuter = static_cast<qreal>(fw + vm + cm.top());
   const qreal downOuter = static_cast<qreal>(menu->height() - fw - vm - cm.bottom());
   const qreal upEdge = upOuter + static_cast<qreal>(scroller);
   const qreal downEdge = downOuter - static_cast<qreal>(scroller);
   const qreal f = static_cast<qreal>(fade);
-  const qreal ramp = static_cast<qreal>(scroller) + f;
-  const bool nearUp = upArrow && static_cast<qreal>(r.top()) < upEdge + f;
-  const bool nearDown = downArrow
-                        && static_cast<qreal>(r.top() + r.height()) > downEdge - f;
-  if (!nearUp && !nearDown) return false;
-  /* The selected item is never faded. Qt scrolls the item that the keyboard
-     selects only until it reaches the arrow's margin, which leaves it partly
-     under the arrow (measured with Qt 6.12), where it would fade away; the
-     mouse may select an item there too. It is drawn as Qt would draw it. */
-  if (option->state & State_Selected)
+  const qreal zero = static_cast<qreal>(0);
+  const qreal one = static_cast<qreal>(1);
+  /* the edges of the menu itself, inside what it reserves for its shadow */
+  QRect panel;
+  if (!menuPanelRect(widget, panel)) panel = menu->rect();
+  const qreal bodyTop = static_cast<qreal>(panel.top());
+  const qreal bodyBottom = static_cast<qreal>(panel.top() + panel.height());
+
+  /* whether something is hidden past each end, and how far the fade there
+     has come in or gone out */
+  const bool hiddenUp = first.top() < fw + vm + cm.top();
+  const bool hiddenDown = last.top() + last.height() > menu->height() - fw - vm - cm.bottom();
+  qreal upAmount = zero, downAmount = zero;
+  menuFadeStrengths(menu, hiddenUp, hiddenDown, upAmount, downAmount);
+  if (upAmount <= zero && downAmount <= zero && !hiddenUp && !hiddenDown)
     return false;
 
-  /* The layer starts on the device pixel where the item does, so that it is
-     drawn back without being resampled, and it has the device pixel ratio of
-     the menu, so that whatever measures the ratio while the item is drawn into
-     it (the highlight, the vibrant text) does as it would on the menu. */
+  /* An item is drawn here if it reaches into a fade or under the row of a
+     shown arrow, where Qt would cut it. */
+  const auto reachesUp = [&](const QRect &g) {
+    return (hiddenUp || upAmount > zero) && static_cast<qreal>(g.top()) < upEdge + f;
+  };
+  const auto reachesDown = [&](const QRect &g) {
+    return (hiddenDown || downAmount > zero)
+           && static_cast<qreal>(g.top() + g.height()) > downEdge - f;
+  };
+  if (!reachesUp(r) && !reachesDown(r))
+    return false; // drawn by Qt as usual
+
+  /* the layers are drawn on device pixels */
   const QTransform toDev = painter->deviceTransform();
   qreal pixelRatio = painter->device() ? painter->device()->devicePixelRatioF()
                                        : qApp->devicePixelRatio();
-  pixelRatio = qMax(pixelRatio, static_cast<qreal>(1));
+  pixelRatio = qMax(pixelRatio, one);
   if (toDev.type() > QTransform::TxScale
       || qAbs(toDev.m11() - pixelRatio) > static_cast<qreal>(0.001)
       || qAbs(toDev.m22() - pixelRatio) > static_cast<qreal>(0.001))
   {
     return false;
   }
-  const QRectF devF = toDev.mapRect(QRectF(r));
-  const int dx0 = qFloor(devF.left());
-  const int dy0 = qFloor(devF.top());
-  const QSize devSize(qCeil(devF.right()) - dx0, qCeil(devF.bottom()) - dy0);
-  if (devSize.isEmpty()) return false;
 
-  QImage layer(devSize, QImage::Format_ARGB32_Premultiplied);
-  if (layer.isNull()) return false;
-  layer.setDevicePixelRatio(pixelRatio);
-  layer.fill(Qt::transparent);
-  const QPointF origin((static_cast<qreal>(dx0) - toDev.dx())/pixelRatio,
-                       (static_cast<qreal>(dy0) - toDev.dy())/pixelRatio);
+  const auto smooth = [zero, one](qreal t) {
+    t = qBound(zero, t, one);
+    return t*t*(static_cast<qreal>(3) - static_cast<qreal>(2)*t);
+  };
+  const qreal upWeight = smooth(upAmount);
+  const qreal downWeight = smooth(downAmount);
+  /* Qt's clip leaves the arrows' rows out; an item is drawn under them and
+     the margins beyond them as well, but neither past the edges of the menu
+     nor outside its own rectangle */
+  const QRectF inner(0, bodyTop, menu->width(), bodyBottom - bodyTop);
+
+  /* Draws an item into a layer and the layer, faded, where the item is. The
+     fade runs from the edge of the menu to the given distance past the
+     arrow's row. The selected item fades only where Qt would hide it, up to
+     the inner edge of that row: Qt scrolls the item that the keyboard
+     selects until it is partly under the arrow (measured with Qt 6.12),
+     where a full fade would take it away, and the mouse may select an item
+     there too.
+
+     The layer starts on the device pixel where the item does, so that it is
+     drawn back without being resampled, and it has the device pixel ratio of
+     the menu, so that whatever measures the ratio while the item is drawn
+     into it (the highlight, the vibrant text) does as it would on the menu. */
+  const auto paintFaded = [&](const QStyleOption *o) {
+    const QRect g = o->rect;
+    const QRectF clip = QRectF(g).intersected(inner);
+    if (clip.isEmpty()) return;
+    const bool nearUp = reachesUp(g);
+    const bool nearDown = reachesDown(g);
+    const bool selected = o->state & State_Selected;
+    const qreal upRamp = qMax(one, (upEdge - bodyTop) + (selected ? zero : f));
+    const qreal downRamp = qMax(one, (bodyBottom - downEdge) + (selected ? zero : f));
+
+    const QRectF devF = toDev.mapRect(QRectF(g));
+    const int dx0 = qFloor(devF.left());
+    const int dy0 = qFloor(devF.top());
+    const QSize devSize(qCeil(devF.right()) - dx0, qCeil(devF.bottom()) - dy0);
+    if (devSize.isEmpty()) return;
+    QImage layer(devSize, QImage::Format_ARGB32_Premultiplied);
+    if (layer.isNull()) return;
+    layer.setDevicePixelRatio(pixelRatio);
+    layer.fill(Qt::transparent);
+    const QPointF origin((static_cast<qreal>(dx0) - toDev.dx())/pixelRatio,
+                         (static_cast<qreal>(dy0) - toDev.dy())/pixelRatio);
+    {
+      QPainter lp(&layer);
+      lp.setRenderHints(painter->renderHints());
+      lp.setFont(painter->font());
+      lp.translate(-origin);
+      inMenuFadeLayer_ = true;
+      drawControl(CE_MenuItem, o, &lp, widget);
+      inMenuFadeLayer_ = false;
+    }
+
+    /* the fade, row by row, with a smoothstep so that it has no edge where it
+       ends, weighed by how far it has come in; the layer is premultiplied, so
+       all of a pixel is scaled */
+    const int w = layer.width();
+    for (int y = 0; y < layer.height(); ++y)
+    {
+      const qreal ly = (static_cast<qreal>(dy0 + y) + static_cast<qreal>(0.5) - toDev.dy())
+                       / pixelRatio;
+      qreal k = one;
+      if (nearUp)
+        k *= one - upWeight*(one - smooth((ly - bodyTop)/upRamp));
+      if (nearDown)
+        k *= one - downWeight*(one - smooth((bodyBottom - ly)/downRamp));
+      if (k >= one) continue;
+      const int m = qRound(k*static_cast<qreal>(256));
+      QRgb *line = reinterpret_cast<QRgb*>(layer.scanLine(y));
+      for (int x = 0; x < w; ++x)
+      {
+        const QRgb px = line[x];
+        if (px == 0) continue;
+        line[x] = qRgba((qRed(px)*m) >> 8, (qGreen(px)*m) >> 8,
+                        (qBlue(px)*m) >> 8, (qAlpha(px)*m) >> 8);
+      }
+    }
+
+    painter->save();
+    painter->setClipRect(clip);
+    painter->drawImage(origin, layer);
+    painter->restore();
+  };
+
+  paintFaded(option);
+
+  /* Qt doesn't ask for the items that are wholly past the inner edge of an
+     arrow's row (measured with Qt 6.12: below the top of the lower row, above
+     the bottom of the upper one), although they reach into the margin beyond
+     it, which would stay empty. So, the item that Qt asks for last before the
+     lower row (first after the upper one) brings them along, made as Qt
+     makes the option of an item (-> QMenu::initStyleOption). */
+  const QStyleOptionMenuItem *opt = qstyleoption_cast<const QStyleOptionMenuItem*>(option);
+  if (opt == nullptr) return true;
+  int index = -1;
+  for (int i = 0; i < items.size(); ++i)
   {
-    QPainter lp(&layer);
-    lp.setRenderHints(painter->renderHints());
-    lp.setFont(painter->font());
-    lp.translate(-origin);
-    inMenuFadeLayer_ = true;
-    drawControl(CE_MenuItem, option, &lp, widget);
-    inMenuFadeLayer_ = false;
+    if (items.at(i).second == r)
+    {
+      index = i;
+      break;
+    }
   }
-
-  /* the fade, row by row, with a smoothstep so that it has no edge where it
-     ends; the layer is premultiplied, so all of a pixel is scaled */
-  const int w = layer.width();
-  for (int y = 0; y < layer.height(); ++y)
+  if (index < 0) return true;
+  const auto paintSkipped = [&](int i) {
+    QAction *a = items.at(i).first;
+    if (qobject_cast<QWidgetAction*>(a)) return; // drawn by its own widget
+    QStyleOptionMenuItem o = *opt;
+    o.rect = items.at(i).second;
+    o.state = State_None;
+    if (a->isEnabled() && menu->isEnabled())
+      o.state |= State_Enabled;
+    else
+      o.palette.setCurrentColorGroup(QPalette::Disabled);
+    o.font = a->font().resolve(menu->font());
+    o.fontMetrics = QFontMetrics(o.font);
+    o.icon = (a->isIconVisibleInMenu()
+              && !QApplication::testAttribute(Qt::AA_DontShowIconsInMenus))
+             ? a->icon() : QIcon();
+    o.checkType = !a->isCheckable()
+                  ? QStyleOptionMenuItem::NotCheckable
+                  : (a->actionGroup() && a->actionGroup()->isExclusive()
+                     ? QStyleOptionMenuItem::Exclusive
+                     : QStyleOptionMenuItem::NonExclusive);
+    o.checked = a->isChecked();
+    if (a->isSeparator())
+      o.menuItemType = QStyleOptionMenuItem::Separator;
+    else if (a->menu())
+      o.menuItemType = QStyleOptionMenuItem::SubMenu;
+    else if (a == menu->defaultAction())
+      o.menuItemType = QStyleOptionMenuItem::DefaultItem;
+    else
+      o.menuItemType = QStyleOptionMenuItem::Normal;
+    QString text = a->text();
+    if (!a->isSeparator() && text.indexOf(QLatin1Char('\t')) == -1)
+    {
+      const QKeySequence seq = a->shortcut();
+      if (!seq.isEmpty())
+        text += QLatin1Char('\t') + seq.toString(QKeySequence::NativeText);
+    }
+    o.text = text;
+    paintFaded(&o);
+  };
+  if (hiddenDown && static_cast<qreal>(r.top()) < downEdge)
   {
-    const qreal ly = (static_cast<qreal>(dy0 + y) + static_cast<qreal>(0.5) - toDev.dy())
-                     / pixelRatio;
-    qreal k = static_cast<qreal>(1);
-    if (nearUp)
+    for (int i = index + 1; i < items.size()
+                            && static_cast<qreal>(items.at(i).second.top()) < bodyBottom; ++i)
     {
-      const qreal t = qBound(static_cast<qreal>(0), (ly - upOuter)/ramp, static_cast<qreal>(1));
-      k *= t*t*(static_cast<qreal>(3) - static_cast<qreal>(2)*t);
-    }
-    if (nearDown)
-    {
-      const qreal t = qBound(static_cast<qreal>(0), (downOuter - ly)/ramp, static_cast<qreal>(1));
-      k *= t*t*(static_cast<qreal>(3) - static_cast<qreal>(2)*t);
-    }
-    if (k >= static_cast<qreal>(1)) continue;
-    const int m = qRound(k*static_cast<qreal>(256));
-    QRgb *line = reinterpret_cast<QRgb*>(layer.scanLine(y));
-    for (int x = 0; x < w; ++x)
-    {
-      const QRgb px = line[x];
-      if (px == 0) continue;
-      line[x] = qRgba((qRed(px)*m) >> 8, (qGreen(px)*m) >> 8,
-                      (qBlue(px)*m) >> 8, (qAlpha(px)*m) >> 8);
+      if (static_cast<qreal>(items.at(i).second.top()) >= downEdge)
+        paintSkipped(i);
+      else
+        break; // Qt asks for it itself
     }
   }
-
-  /* Qt's clip leaves the arrows' rows out; the item is drawn under them as
-     well, but neither past them nor outside its own rectangle */
-  painter->save();
-  painter->setClipRect(r.intersected(QRect(0, qRound(upOuter), menu->width(),
-                                           qRound(downOuter - upOuter))));
-  painter->drawImage(origin, layer);
-  painter->restore();
+  if (hiddenUp && static_cast<qreal>(r.top() + r.height()) > upEdge)
+  {
+    for (int i = index - 1; i >= 0
+                            && static_cast<qreal>(items.at(i).second.top()
+                                                  + items.at(i).second.height()) > bodyTop; --i)
+    {
+      if (static_cast<qreal>(items.at(i).second.top() + items.at(i).second.height()) <= upEdge)
+        paintSkipped(i);
+      else
+        break; // Qt asks for it itself
+    }
+  }
   return true;
+}
+
+/* How far the fade at each end of a scrolled menu has come in, from 0 to 1:
+   it moves towards 1 while something is hidden past that end and towards 0
+   otherwise, over 160 ms, so that it comes in when the menu starts being
+   scrolled and goes out when it reaches an end. A menu that is shown anew
+   starts with its fades as they should be (-> eventFilter, QEvent::Show). */
+void Style::menuFadeStrengths(const QWidget *menu, bool up, bool down,
+                              qreal &upAmount, qreal &downAmount) const
+{
+  const qreal zero = static_cast<qreal>(0);
+  const qreal one = static_cast<qreal>(1);
+  auto it = menuFadeAnims_.find(menu);
+  if (it == menuFadeAnims_.end())
+  {
+    MenuFadeAnim a;
+    a.menu = const_cast<QWidget*>(menu);
+    a.up = up ? one : zero;
+    a.down = down ? one : zero;
+    it = menuFadeAnims_.insert(menu, a);
+    connect(menu, &QObject::destroyed, this, [this, menu]() {
+      menuFadeAnims_.remove(menu);
+    });
+  }
+  MenuFadeAnim &a = it.value();
+  a.upTarget = up ? one : zero;
+  a.downTarget = down ? one : zero;
+  if (a.up != a.upTarget || a.down != a.downTarget)
+  {
+    if (menuFadeTimer_ == nullptr)
+    {
+      menuFadeTimer_ = new QTimer(const_cast<Style*>(this));
+      menuFadeTimer_->setInterval(16);
+      connect(menuFadeTimer_, &QTimer::timeout, this, [this]() { stepMenuFades(); });
+    }
+    if (!menuFadeTimer_->isActive())
+    {
+      menuFadeClock_.start();
+      menuFadeTimer_->start();
+    }
+  }
+  upAmount = a.up;
+  downAmount = a.down;
+}
+
+void Style::stepMenuFades() const
+{
+  const qreal dt = qMin(static_cast<qreal>(0.1),
+                        static_cast<qreal>(menuFadeClock_.restart())/static_cast<qreal>(1000));
+  const qreal step = dt/static_cast<qreal>(0.16);
+  bool moving = false;
+  for (auto it = menuFadeAnims_.begin(); it != menuFadeAnims_.end(); ++it)
+  {
+    MenuFadeAnim &a = it.value();
+    if (a.up == a.upTarget && a.down == a.downTarget) continue;
+    const auto toward = [step](qreal v, qreal target) {
+      return v < target ? qMin(target, v + step) : qMax(target, v - step);
+    };
+    a.up = toward(a.up, a.upTarget);
+    a.down = toward(a.down, a.downTarget);
+    if (a.up != a.upTarget || a.down != a.downTarget)
+      moving = true;
+    if (a.menu)
+      a.menu->update();
+  }
+  if (!moving && menuFadeTimer_)
+    menuFadeTimer_->stop();
 }
 
 void Style::drawMenuHighlight(QPainter *painter, const QRect &bounds,
