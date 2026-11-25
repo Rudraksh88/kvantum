@@ -512,6 +512,18 @@ scrollable_menu                   true/false          Should big menus be scroll
                                                       bottom? True by default. With a false
                                                       value, all menu-items are shown.
 
+menu_scroll_fade                  Integer             With scrollable menus, the items of a
+                                                      scrolled menu fade out towards its scroll
+                                                      arrows instead of being cut where the
+                                                      arrows begin: they slide under the row of
+                                                      an arrow, fading from nothing at its outer
+                                                      edge to full this many pixels past it, and
+                                                      the arrow is drawn over them. Zero (the
+                                                      default) keeps the cut; at most 128. The
+                                                      selected item isn't faded, so that it stays
+                                                      readable where the keyboard scrolls it to,
+                                                      which is partly under an arrow.
+
 menu_separator_height             Integer             The height of menu separators. 10 by
                                                       default and always between 1 and 16 px.
 

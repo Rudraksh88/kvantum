@@ -336,6 +336,9 @@ typedef struct {
   bool combo_focus_rect;
   /* should popup menus support scrolling? */
   bool scrollable_menu;
+  /* how far the items of a scrolled menu fade out towards its scroll arrows,
+     instead of being cut where the arrows begin; zero for the cut */
+  int menu_scroll_fade;
   /* fill rubber band rectangle with highlight color? */
   bool fill_rubberband;
   /* put the groupbox label above the frame?
@@ -724,6 +727,7 @@ static inline void default_theme_spec(theme_spec &tspec) {
   tspec.hide_combo_checkboxes = false;
   tspec.combo_focus_rect = false;
   tspec.scrollable_menu = true;
+  tspec.menu_scroll_fade = 0;
   tspec.fill_rubberband = false;
   tspec.groupbox_top_label = false;
   //tspec.button_contents_shift = true;

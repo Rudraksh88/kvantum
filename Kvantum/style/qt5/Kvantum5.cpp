@@ -346,6 +346,7 @@ Style::Style(bool useDark) : QCommonStyle()
 
   /* the compositor can't be handed the menu shadow without KDE Frameworks */
   compositorMenuShadow_ = false;
+  inMenuFadeLayer_ = false;
 
   if (tspec_.x11drag)
   {
@@ -6036,6 +6037,10 @@ void Style::drawControl(QStyle::ControlElement element,
     }
 
     case CE_MenuItem : {
+      /* near a scroll arrow, the item fades out towards it */
+      if (drawFadedMenuItem(option, painter, widget))
+        break;
+
       const QStyleOptionMenuItem *opt =
           qstyleoption_cast<const QStyleOptionMenuItem*>(option);
 

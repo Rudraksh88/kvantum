@@ -366,6 +366,7 @@ Style::Style(bool useDark) : QCommonStyle()
      keep a margin for its shadow without that margin counting as a part of
      the menu wherever the menu is placed (-> MenuShadowHelper). */
   compositorMenuShadow_ = false;
+  inMenuFadeLayer_ = false;
 #if !defined NO_KF
   menuShadowHelper_ = nullptr;
   {
@@ -6221,6 +6222,10 @@ void Style::drawControl(QStyle::ControlElement element,
     }
 
     case CE_MenuItem : {
+      /* near a scroll arrow, the item fades out towards it */
+      if (drawFadedMenuItem(option, painter, widget))
+        break;
+
       const QStyleOptionMenuItem *opt =
           qstyleoption_cast<const QStyleOptionMenuItem*>(option);
 

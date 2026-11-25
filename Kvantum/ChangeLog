@@ -8,6 +8,7 @@ V1.1.9
  * Fix the rendered shadow and outlines of a menu too short for their corner tiles (e.g., with a single item), which were stretched into the menu.
  * Add concentric menu highlights ("menu_highlight_concentric"), whose corners nest in those of the menu.
  * Let the compositor draw a rendered menu shadow outside the menu ("menu_shadow_compositor"), so that no space is reserved for it under Wayland but a small clearance from the screen edges ("menu_edge_clearance"), and its offsets are limited to its depth alone.
+ * Fade the items of a scrolled menu out under its scroll arrows ("menu_scroll_fade") instead of cutting them.
 
 V1.1.8
 ---------

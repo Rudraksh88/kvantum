@@ -436,6 +436,11 @@ class Style : public QCommonStyle {
        the depth of the shadow, or nothing if the compositor draws the shadow
        outside the menu (-> compositorMenuShadow_). */
     int menuShadowReserve(const theme_spec &tspec) const;
+    /* Draws an item of a scrolled menu that is near one of its scroll arrows
+       through a layer that fades it out towards the arrow
+       ("menu_scroll_fade"), and returns false if the item isn't faded. */
+    bool drawFadedMenuItem(const QStyleOption *option, QPainter *painter,
+                           const QWidget *widget) const;
     /* Get pure shadow dimensions of menus/tooltips (when compositing is available). */
     void getShadow(const QString &widgetName, int thicknessH, int thicknessV);
     void getShadow(const QString &widgetName, int thickness) {
@@ -624,6 +629,9 @@ class Style : public QCommonStyle {
        ("menu_shadow_compositor"). It needs KDE Frameworks, which this build
        doesn't use, and so it is always false here. */
     bool compositorMenuShadow_;
+    /* Whether a menu item is being drawn into its fade layer
+       (-> drawFadedMenuItem), so that it is drawn there as usual. */
+    mutable bool inMenuFadeLayer_;
 
     /* This will be useful if we want to disable compositing under some DEs. */
     bool noComposite_;

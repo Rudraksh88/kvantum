@@ -792,6 +792,34 @@ under Fusion and Kvantum.
 
 ---
 
+## 16. Faded scroll edges: `menu_scroll_fade` — done (2026-11-25), **not yet deployed**
+
+A menu taller than the screen scrolls between two arrow rows, and Qt cut its
+items where those rows begin (`QMenu::paintEvent` clips each item to its rect
+minus the scroller rects). With `menu_scroll_fade=N`, `drawFadedMenuItem()`
+draws an item near a shown arrow into a device-aligned layer, at the menu's
+dpr so the highlight snapping and the vibrant text behave as usual. It fades
+the layer's alpha row by row with a smoothstep, from 0 at the arrow row's outer
+edge, through the row, to full N px past it. It then draws the layer through a
+clip widened over the arrow rows, so content slides under them and Qt's arrow
+lands on top. The panel underneath is untouched.
+
+**Measured with Qt 6.12** (an 80-item menu, scroller height 16, vmargin 16):
+- The scroller rows sit inside the vertical margin: the top one at
+  `fw + vmargin`, the bottom one ending at `height − fw − vmargin`. The text
+  of the cut row started exactly at 32 logical px.
+- Which arrows are shown comes from `actionGeometry()` of the first and last
+  visible items: Qt scrolls by moving their rects.
+- Unscrolled, only the bottom fades; scrolled to the end, only the top.
+
+**The selected item is never faded.** Qt's keyboard scrolling stops the
+selected item partly under the down arrow (a stock quirk, visible with the
+hard clip too), where it would fade away. It keeps Qt's clip instead.
+
+Default 0 changes nothing. The Qt5 copy compiles.
+
+---
+
 ## Notes for whoever picks this up
 
 - The style sources are **duplicated by hand**: every change to

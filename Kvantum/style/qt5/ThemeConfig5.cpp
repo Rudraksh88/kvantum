@@ -1121,6 +1121,9 @@ theme_spec ThemeConfig::getThemeSpec()
   v = getValue(KSL("General"),KSL("scrollable_menu"));
   if (v.isValid()) // true by default
     r.scrollable_menu = v.toBool();
+  v = getValue(KSL("General"),KSL("menu_scroll_fade"));
+  if (v.isValid())
+    r.menu_scroll_fade = qBound(0, v.toInt(), 128);
 
   v = getValue(KSL("General"),KSL("fill_rubberband"));
   r.fill_rubberband = v.toBool();
