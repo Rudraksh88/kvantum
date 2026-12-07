@@ -39,6 +39,7 @@
 
 QT_BEGIN_NAMESPACE
 class QSvgRenderer;
+class QLineEdit;
 QT_END_NAMESPACE
 
 namespace Kvantum {
@@ -360,6 +361,10 @@ class Style : public QCommonStyle {
                          const QString &text, const QColor &color) const;
     /* The same, for a solid rectangle -- a menu separator. */
     void drawVibrantFill(QPainter *painter, const QRectF &rect, const QColor &color) const;
+    /* Draws the placeholder of a line edit in a menu -- a search field -- as
+       a hint of the menu, over its panel (see PE_PanelLineEdit). */
+    void drawMenuLineEditPlaceholder(const QLineEdit *lineEdit, const QStyleOption *option,
+                                     QPainter *painter) const;
 
     /* Draws a focus rectangle. */
     void drawFocusRect(QPainter *painter, const QRect &rect, const QString &element) const;
@@ -639,6 +644,9 @@ class Style : public QCommonStyle {
     /* Whether a menu item is being drawn into its fade layer
        (-> drawFadedMenuItem), so that it is drawn there as usual. */
     mutable bool inMenuFadeLayer_;
+    /* Whether the panel of a line edit in a menu is being drawn, before its
+       placeholder is drawn over it (-> PE_PanelLineEdit). */
+    mutable bool inMenuLineEditPanel_;
     /* the fades of scrolled menus as they ease in and out (-> menuFadeStrengths) */
     struct MenuFadeAnim {
       QPointer<QWidget> menu;

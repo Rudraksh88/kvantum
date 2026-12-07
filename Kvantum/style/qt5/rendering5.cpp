@@ -28,6 +28,8 @@
 #include <QComboBox>
 #include <QAbstractItemView>
 #include <QWidgetAction>
+#include <QLineEdit>
+#include <QToolButton>
 #include <QActionGroup>
 #include <QTimer>
 #include <QElapsedTimer>
@@ -1931,6 +1933,89 @@ QColor Style::menuHintColor() const
   if (!col.isValid())
     col = getFromRGBA(cspec_.disabledTextColor);
   return col;
+}
+
+/* The placeholder of a line edit in a menu (-> PE_PanelLineEdit), drawn as a
+   shortcut is: in the color of a hint and, with "menu_vibrancy", added to the
+   menu. Qt's own is made transparent (-> polish), and this one is put where Qt
+   puts it (-> QLineEdit::paintEvent, Qt 5.15): on a line as high as the font,
+   in the contents rectangle less the text margins and the room of the side
+   widgets, 2px in from its ends (QLineEditPrivate::horizontalMargin) and
+   centered (with QLineEditPrivate::verticalMargin, 1px, when it is aligned to
+   the top or the bottom). Qt shows it while the line edit is empty, unless its
+   text is centered and it has the focus. */
+void Style::drawMenuLineEditPlaceholder(const QLineEdit *lineEdit,
+                                        const QStyleOption *option,
+                                        QPainter *painter) const
+{
+  const QString placeholder = lineEdit->placeholderText();
+  const Qt::Alignment align = lineEdit->alignment();
+  if (placeholder.isEmpty() || !lineEdit->text().isEmpty()
+      || ((align & Qt::AlignHCenter) && lineEdit->hasFocus()))
+  {
+    return;
+  }
+
+  QColor col = menuHintColor();
+  if (!col.isValid()) return;
+  /* as a disabled entry is drawn (-> CE_MenuItem) */
+  if (!lineEdit->isEnabled() && tspec_.menu_disabled_opacity >= static_cast<qreal>(0))
+    col.setAlphaF(col.alphaF() * tspec_.menu_disabled_opacity);
+
+  /* The side widgets are buttons that Qt puts side by side from each end, and
+     it keeps the text clear of as many of them as are visible, so that the
+     room on a side ends where the innermost of its buttons does. */
+  QRect r = subElementRect(SE_LineEditContents, option, lineEdit)
+            .marginsRemoved(lineEdit->textMargins());
+  int leading = 0, trailing = 0;
+  const auto buttons = lineEdit->findChildren<QToolButton*>(QString(), Qt::FindDirectChildrenOnly);
+  for (const QToolButton *button : buttons)
+  {
+    if (!button->isVisibleTo(lineEdit))
+      continue;
+    const QRect g = button->geometry();
+    if (g.center().x() < lineEdit->width()/2)
+      leading = qMax(leading, g.right() + 1);
+    else
+      trailing = qMax(trailing, lineEdit->width() - g.left());
+  }
+  r.adjust(leading, 0, -trailing, 0);
+
+  const QFontMetrics fm = lineEdit->fontMetrics();
+  const int lineHeight = fm.height();
+  int y;
+  switch (QStyle::visualAlignment(lineEdit->layoutDirection(), align) & Qt::AlignVertical_Mask)
+  {
+    case Qt::AlignBottom :
+      y = r.y() + r.height() - lineHeight - 1;
+      break;
+    case Qt::AlignTop :
+      y = r.y() + 1;
+      break;
+    default :
+      y = r.y() + (r.height() - lineHeight + 1) / 2;
+      break;
+  }
+  const QRect lineRect(r.x() + 2, y, r.width() - 4, lineHeight);
+  if (!lineRect.isValid()) return;
+
+  const int talign = QStyle::visualAlignment(placeholder.isRightToLeft() ? Qt::RightToLeft
+                                                                         : Qt::LeftToRight,
+                                             align);
+  const QString txt = fm.elidedText(placeholder, Qt::ElideRight, lineRect.width());
+
+  painter->save();
+  painter->setFont(lineEdit->font());
+  if (tspec_.menu_vibrancy)
+    drawVibrantText(painter, lineRect, talign, txt, col);
+  else
+  {
+    painter->setOpacity(col.alphaF());
+    col.setAlpha(255);
+    painter->setPen(col);
+    painter->drawText(lineRect, talign, txt);
+  }
+  painter->restore();
 }
 
 void Style::drawMenuSection(QPainter *painter, const QRect &bounds,

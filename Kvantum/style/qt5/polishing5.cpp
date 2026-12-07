@@ -576,6 +576,20 @@ void Style::polish(QWidget *widget)
     {
       widget->installEventFilter(this);
     }
+
+    /* A line edit in a menu -- a search field -- shows its placeholder as a
+       hint of the menu, which Qt can't draw (-> PE_PanelLineEdit), so that
+       Qt's own is made transparent. */
+    if (QLineEdit *le = qobject_cast<QLineEdit*>(widget))
+    {
+      if (qobject_cast<QMenu*>(le->window()))
+      {
+        QPalette palette = le->palette();
+        palette.setColor(QPalette::PlaceholderText, Qt::transparent);
+        forcePalette(le, palette);
+        le->setProperty("_kv_menu_placeholder", true);
+      }
+    }
   }
   else if (qobject_cast<QComboBox*>(widget)
            || qobject_cast<QSlider*>(widget))

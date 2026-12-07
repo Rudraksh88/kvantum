@@ -347,6 +347,7 @@ Style::Style(bool useDark) : QCommonStyle()
   /* the compositor can't be handed the menu shadow without KDE Frameworks */
   compositorMenuShadow_ = false;
   inMenuFadeLayer_ = false;
+  inMenuLineEditPanel_ = false;
   menuFadeTimer_ = nullptr;
 
   if (tspec_.x11drag)
@@ -3814,6 +3815,24 @@ void Style::drawPrimitive(QStyle::PrimitiveElement element,
     }
 
     case PE_PanelLineEdit : {
+      /* A line edit in a menu -- a search field -- shows its placeholder as a
+         hint of the menu, as a shortcut is shown, and Qt's own is hidden
+         (-> polish). The panel is drawn first, by this case as usual, and the
+         placeholder over it, which this case can't do itself because it is
+         left at many places. */
+      if (!inMenuLineEditPanel_ && widget
+          && widget->property("_kv_menu_placeholder").toBool())
+      {
+        if (const QLineEdit *le = qobject_cast<const QLineEdit*>(widget))
+        {
+          inMenuLineEditPanel_ = true;
+          drawPrimitive(PE_PanelLineEdit, option, painter, widget);
+          inMenuLineEditPanel_ = false;
+          drawMenuLineEditPlaceholder(le, option, painter);
+          return;
+        }
+      }
+
       /* don't draw the interior or frame of a Plasma spinbox */
       if (isPlasma_ && widget && widget->window()->testAttribute(Qt::WA_NoSystemBackground))
         break;
